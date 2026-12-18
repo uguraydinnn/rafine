@@ -10,8 +10,10 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   const sayfalar = []; // { dosya, sayfa, satirlar, baslik, tur, esleme, sonuc }
   const hatalar = [];
   const tani = [];
+  const alinanlar = new Set(); // ad|boyut|tarih
   let odakK = null; // sütun seçiminden sonra odak aynı kutuya döner (ekran baştan çizilir) // her dosya için: { uzanti, boyut, hata, sayfalar: [{ ad, satir, baslikYok }] }
   const liste = h("div", { class: "yuk-liste" });
+  const hataKutu = h("div", { class: "yuk-hatalar", role: "alert" });
   const alDugme = h("button", { class: "dugme", type: "button", disabled: true, onclick: bitir }, "Dosyaları içeri al");
   const alNeden = h("span", { class: "yuk-neden", "aria-live": "polite" }, "Önce dosya seçin.");
 
@@ -31,6 +33,10 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
     liste.prepend(h("p", { class: "yuk-okunuyor", role: "status" }, `${[...dosyalar].map((d) => d.name).join(", ")} okunuyor…`));
     await new Promise((r) => setTimeout(r, 30));
     for (const d of dosyalar) {
+      // Aynı dosya ikinci kez bırakılırsa alınmaz: iki kez sayılırsa stok ikiye katlanır.
+      const imzaD = `${d.name}|${d.size}|${d.lastModified}`;
+      if (alinanlar.has(imzaD)) { hatalar.push(`${d.name} zaten eklendi; ikinci kez alınmadı.`); continue; }
+      alinanlar.add(imzaD);
       const kayit = { uzanti: (d.name.match(/\.[^.]+$/) || ["(uzantısız)"])[0].toLowerCase(), boyut: d.size, dosya: d.name, sayfalar: [] };
       tani.push(kayit);
       try {
@@ -145,9 +151,9 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   }
 
   function ciz() {
-    liste.replaceChildren(
-      ...hatalar.map((m) => h("p", { class: "hata", role: "alert" }, m)),
-      ...sayfalar.map(kart));
+    liste.replaceChildren(...sayfalar.map(kart));
+    // Hata kutusu kalıcıdır: yeni hata eklenince yalnız o okunur, her çizimde baştan duyurulmaz.
+    for (const m of hatalar.slice(hataKutu.childElementCount)) hataKutu.append(h("p", { class: "hata" }, m));
     taniKutu.hidden = !tani.length; taniAlan.value = tani.length ? taniMetni() : ""; taniDurum.textContent = "";
     if (hatalar.length) taniKutu.open = true; // okunamayan dosya varsa metin açık gelsin
     const hazir = sayfalar.filter((s) => s.sonuc && s.sonuc.kayitlar.length);
@@ -197,7 +203,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
         h("a", { href: "ornek/disa-aktarim/stok.xlsx", download: "ornek-stok.xlsx" }, "stok"), ", ",
         h("a", { href: "ornek/disa-aktarim/satislar.csv", download: "ornek-satislar.csv" }, "satışlar"), ", ",
         h("a", { href: "ornek/disa-aktarim/siparisler.xlsx", download: "ornek-siparisler.xlsx" }, "siparişler"), ".")),
-    alan, liste, taniKutu,
+    alan, hataKutu, liste, taniKutu,
     h("div", { class: "ayar-dugmeler" }, h("span", { class: "ayrac" }),
       h("button", { class: "dugme sade", type: "button", onclick: vazgec }, "Vazgeç"), alDugme, alNeden),
   ];

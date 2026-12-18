@@ -611,7 +611,7 @@ main.tam-sayfa .alt-bilgi { max-width: 880px; margin: 0 auto; }
 .secim-liste {
   position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 296px; overflow-y: auto; overscroll-behavior: contain;
   margin: 0; padding: 4px; list-style: none; background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--golge-acilir);
   animation: secim-ac var(--m-gir, 160ms) var(--ease) both;
 }
 .secim.yukari .secim-liste { top: auto; bottom: calc(100% + 6px); }
@@ -639,7 +639,7 @@ main.tam-sayfa .alt-bilgi { max-width: 880px; margin: 0 auto; }
 .tarih-acilir {
   position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 296px; padding: 12px;
   background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--golge-acilir);
   animation: secim-ac var(--m-gir, 160ms) var(--ease) both; font-weight: 400;
 }
 .secim.yukari .tarih-acilir { top: auto; bottom: calc(100% + 6px); animation-name: secim-ac-yukari; }
@@ -1033,7 +1033,8 @@ main.duz .ozet { margin-bottom: 24px; }
   .is-meta .edilmez { min-height: 44px; }
 }
 @media (max-width: 560px) {
-  .manset-alt, .ornek-uzun { display: none; }
+  .ornek-uzun { display: none; }
+  .manset-alt { font-size: 0.8125rem; }
   .tk { gap: 2px; }
 }
 .ayar-giris input { width: 96px; }
@@ -1131,7 +1132,7 @@ html { scrollbar-gutter: stable; }
 .liste-bag .simge svg { width: 16px; height: 16px; }
 @media (max-width: 560px) {
   /* Telefonda ilk iş kartı daha yukarıda başlasın: liste açıklaması gizlenir, farkı söyleyen not görünür kalır. */
-  main:not(.tam-sayfa) .panel-ust > div:first-child > p { display: none; }
+  main:not(.tam-sayfa) .panel-ust > div:first-child > p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.875rem; }
   .dilim .alt-not { display: block; }
 }
 
@@ -1278,3 +1279,23 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
   .demet .is-eylem .eylem { display: none; } /* grup başlığı eylemi zaten söylüyor */
   .demet .is-eylem { gap: 6px; }
 }
+
+/* 83: terim aciklamasi, diger gruplar, golge tokenlari */
+:root { --golge-acilir: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06); }
+.terim { display: inline-block; position: relative; }
+.terim > summary { list-style: none; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.terim > summary::-webkit-details-marker { display: none; }
+.terim[open] > p { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; width: min(260px, 70vw); margin: 0; padding: 10px 12px; border-radius: 8px;
+  background: var(--yuzey); color: var(--murekkep); border: 1px solid var(--cizgi); box-shadow: var(--golge-acilir); font-size: 0.875rem; line-height: 1.45; text-align: left; white-space: normal; }
+.terim[open] > p a { color: inherit; }
+@media (pointer: coarse) { .terim > summary { min-height: 44px; display: inline-flex; align-items: center; } }
+.diger-gruplar { margin: 8px 0 16px; }
+.diger-gruplar > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--kart-kenar); }
+.diger-gruplar > summary::-webkit-details-marker { display: none; }
+.diger-gruplar > summary .yb-ac { margin-left: auto; }
+.diger-gruplar[open] > summary .yb-ac svg { transform: rotate(180deg); }
+.diger-gruplar[open] > section { margin-top: 8px; }
+.baslik-not { display: block; font-weight: 400; font-size: 0.8125rem; color: var(--soluk); }
+.bildirim.kapaniyor { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--m-cik) var(--ease), transform var(--m-cik) var(--ease); }
+@media (pointer: coarse) { .is-islem .dugme { min-height: 44px; } }
+@media (max-width: 560px) { .karne-tablo th[scope="row"] { font-weight: 500; } }
