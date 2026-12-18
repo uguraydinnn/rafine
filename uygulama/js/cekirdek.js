@@ -8,6 +8,7 @@ export const VARSAYILAN_AYAR = {
   enAzSatis: 3,            // hız penceresinde bundan az satılan ürüne sipariş önerilmez
   siparisEsikGun: 10,      // stok bu kadar günden az yetecekse "yakında bitecek"
   hedefGun: 30,            // sipariş önerisi stoğu kaç güne tamamlar
+  teslimSaat: 12,          // depo siparişi kaç saatte gelir; kritik stok önerisi bu süreyi karşılar
   muadilYeterGun: 30,      // muadil stoğu grubun talebini bu kadar gün karşılıyorsa "alma"
   rafBeklemeGun: 2,        // sipariş bu kadar gündür rafa girmediyse listelenir
   hareketsizOzetAy: 6,     // özetteki "hareketsiz stok" eşiği
@@ -156,6 +157,12 @@ export function modelKur(eczane, katalog, ayar = VARSAYILAN_AYAR) {
       .sort((a, b) => (a.miadAy ?? Infinity) - (b.miadAy ?? Infinity)); // miadı bilinmeyen sona
     const adet = partiler.reduce((t, p) => t + p.adet, 0);
     const hiz = h.satisPencere / ayar.hizPenceresiGun;
+    // Kritik stok için: hız penceresinde satış olan günler ve satıldığı günlerin dörtte üçünde bir günde satılan en çok adet
+    // (toplu satış yapılan birkaç uç gün öneriyi şişirmesin).
+    const gunluk = new Map();
+    for (const [g, n] of h.satislar || []) if (g >= hizBas) gunluk.set(+g, (gunluk.get(+g) || 0) + n);
+    const gunler = [...gunluk.values()].filter((n) => n > 0).sort((x, y) => x - y);
+    const gunlukEnCok = gunler.length ? gunler[Math.max(0, Math.ceil(gunler.length * 0.75) - 1)] : 0;
     // Hiç satılmadıysa hareketsizlik, kayıtlı dönemin başından sayılır (en az o kadar).
     const hareketsizGun = Math.round((bugun - (h.sonSatis || donemBas)) / GUN);
     // Durmadan önceki hız: son satıştan geriye 180 gün (kayıtlı dönem daha kısaysa o kadar).
@@ -172,7 +179,7 @@ export function modelKur(eczane, katalog, ayar = VARSAYILAN_AYAR) {
       kar: s.satis > 0 && s.maliyet > 0 ? s.satis - s.maliyet : null, // adet başına kâr; fiyat yoksa null
       miadAy: partiler.length ? partiler[0].miadAy : null, // en yakın miad; bilinmiyorsa null
       sonSatis: h.sonSatis, hicSatilmadi: !h.sonSatis, hareketsizGun, hareketsizAy: hareketsizGun / 30.4375,
-      satisPencere: h.satisPencere, hiz, oncekiHiz,
+      satisPencere: h.satisPencere, hiz, oncekiHiz, satisGunu: gunler.length, gunlukEnCok,
       kalanGun: hiz > 0 ? adet / hiz : Infinity,
       bekleyen: bekleyen.get(s.barkod) || 0,
       grup: k ? k.grup : "", em: k ? k.em : "", katalogda: !!k,
@@ -757,6 +764,28 @@ function gunMetni(gun, eldeki) {
   if (eldeki <= 0) return "stok bitti";
   if (gun < 1) return "stok bugün bitiyor";
   return `${Math.floor(gun)} günlük stok kaldı`;
+}
+
+// Kritik stok önerisi: eczane programına girilen ve stok ona düşünce ürünü eksik listesine alan sınır.
+// Depo gün içinde gelir; sınır, sipariş verildikten depo gelene kadar satılabilecek en yüksek miktar kadar olmalı:
+// satıldığı günlerin dörtte üçünde bir günde satılan en çok adet × (teslim saati / 24), en az 1.
+// Listede yalnız haftada en az "onemliHaftalikSatis" adet satan ürünler var (eczacı yüzlerce ürünü tek tek girmesin);
+// daha az satanlar için kritik stok 1 ya da hiç tutmamak yeter, sayıları liste.yavas'ta.
+export function kritikStokListesi(model) {
+  const a = model.ayar, saat = Math.max(1, Number(a.teslimSaat) || 12);
+  const liste = [], haftalik = Math.max(0, Number(a.onemliHaftalikSatis) || 0);
+  let yavas = 0;
+  for (const u of model.urunler) {
+    if (u.satisPencere < a.enAzSatis || !u.gunlukEnCok) continue;
+    if (u.hiz * 7 < haftalik) { yavas++; continue; }
+    const oneri = Math.max(1, Math.ceil(u.gunlukEnCok * saat / 24));
+    liste.push({ urun: u, oneri, deger: oneri * (u.maliyet || 0),
+      gerekce: `${satisMetni(u.hiz)}; son ${a.hizPenceresiGun} günün ${u.satisGunu} gününde satıldı, ` +
+        `satıldığı günlerin dörtte üçünde bir günde en çok ${u.gunlukEnCok} adet. Depo ${saat} saatte geliyorsa kritik stok ${oneri} yeter` });
+  }
+  liste.sort((x, y) => y.urun.hiz - x.urun.hiz || y.oneri - x.oneri);
+  liste.yavas = yavas;
+  return liste;
 }
 
 function satisMetni(hiz) {

@@ -2,7 +2,7 @@
 // Veri tarayıcının içinde kalır; hiçbir yere gönderilmez.
 
 import {
-  VARSAYILAN_AYAR, VARSAYILAN_IADE_FILTRESI, katalogHazirla, modelKur, urunFormu, ozet, abcOzeti, iadeListesi, siparisVeAlma,
+  VARSAYILAN_AYAR, VARSAYILAN_IADE_FILTRESI, katalogHazirla, modelKur, urunFormu, ozet, abcOzeti, iadeListesi, siparisVeAlma, kritikStokListesi,
   rafBekleyen, urunAra, ayMetni, stokListesi, hareketsizListesi, miadListesi,
   aylikMaliyet, karlilikListesi, nakitAkisi, siparisButcesi, kampanyaButcesi, kampanyaDegerlendir, sureListesi, durduListesi, fazlaStokListesi, eritListesi, karliMuadilListesi, takasListesi,
 } from "./cekirdek.js";
@@ -343,7 +343,7 @@ function listeler() {
   const takas = takasListesi(m, edilmez, gorulen);
   for (const s of takas) gorulen.add(s.urun.barkod);
   const l = { sure: sureListesi(m, { ...durum.ayar.filtre, tur: "hepsi" }, edilmez, durum.ayar.depoKurali), iade, alma, siparis, raf: rafBekleyen(m), durdu, takas, kampanya: kayitliKampanyalar(siparis.reduce((t, s) => t + s.deger, 0)),
-           erit: eritListesi(m, gorulen), fazla: fazlaStokListesi(m, gorulen), karli: karliMuadilListesi(m) };
+           erit: eritListesi(m, gorulen), fazla: fazlaStokListesi(m, gorulen), karli: karliMuadilListesi(m), kritik: kritikStokListesi(m) };
   // Nakit girilmişse ve önerilerin tamamına yetmiyorsa: parası çıkmayan kalemler "ertele" diye işaretlenir ve sona alınır.
   const n = nakitHesapla(l);
   if (n && !n.butce.yetiyor) {
@@ -354,7 +354,7 @@ function listeler() {
   // Nakit kontrolü bütün siparişlerle yapıldı ("ertele" işaretleri korunur); gösterilen listeler bölüme göre süzülür.
   const suzulmus = { tum: l };
   for (const [k, v] of Object.entries(l)) {
-    suzulmus[k] = Array.isArray(v) ? Object.assign(v.filter((s) => !s.urun || bolumUyar(s.urun)), v.kuralDisi ? { kuralDisi: v.kuralDisi } : {}) : v;
+    suzulmus[k] = Array.isArray(v) ? Object.assign(v.filter((s) => !s.urun || bolumUyar(s.urun)), v.kuralDisi ? { kuralDisi: v.kuralDisi } : {}, v.yavas !== undefined ? { yavas: v.yavas } : {}) : v;
   }
   suzulmus.kampanya = l.kampanya;
   return suzulmus;
@@ -371,6 +371,7 @@ const SEKMELER = [
   { kod: "sure", ad: "Süresi yaklaşan" },
   { kod: "siparis", ad: "Sipariş ver" },
   { kod: "alma", ad: "Muadili rafta" },
+  { kod: "kritik", ad: "Kritik stok" },
   { kod: "durdu", ad: "Satışı durdu" },
   { kod: "iade", ad: "İade et" },
   { kod: "takas", ad: "Takasa çıkar" },
@@ -391,7 +392,7 @@ const araKutu = document.getElementById("ustAra");
 const araEtiket = araKutu.closest("label");
 // Arama kutusu Stok dökümünün dört listesinin de başında durur; arama bitince gelinen listeye dönülür.
 const STOK_LISTELERI = ["kStok", "kHareketsiz", "kMiad", "kKar"];
-const IS_LISTELERI = ["sure", "siparis", "alma", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf"];
+const IS_LISTELERI = ["sure", "siparis", "alma", "kritik", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf"];
 
 // Yedek düğmeleri Ayarlar sayfasında durur; düğüm baştan alınır, sayfa çizilirken yerine konur.
 const yedekKutu = document.querySelector(".alt-araclar");
@@ -436,6 +437,7 @@ const SIMGE = {
   sure: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2"/>',
   siparis: '<circle cx="10" cy="10" r="7"/><path d="M10 7v6M7 10h6"/>',
   alma: '<circle cx="10" cy="10" r="7"/><path d="M7 10h6"/>',
+  kritik: '<path d="M4 16.5h12"/><path d="M4 11h12" stroke-dasharray="2 2"/><path d="M7 16.5V7M13 16.5V4"/>',
   durdu: '<circle cx="10" cy="10" r="7"/><path d="M8.2 7.5v5M11.8 7.5v5"/>',
   iade: '<path d="M7 4.5L3.5 8 7 11.5"/><path d="M3.5 8H12a4.25 4.25 0 0 1 0 8.5H8.5"/>',
   erit: '<path d="M10 16.5V4M5 9l5-5 5 5"/>',
@@ -662,7 +664,7 @@ function cizIc() {
   if (!karsilama.hidden) karsilama.replaceChildren(...karsilamaCiz(l).filter(Boolean));
   const panel = document.getElementById("panel");
   const cizici = { bugun: bugunCiz, ayar: ayarCiz, yukle: yukleCiz, takvim: takvimCiz, nakit: nakitCiz, karne: karneCiz, kKar: karlilikCiz, kampanya: kampanyaCiz, sure: sureCiz, durdu: durduCiz, erit: eritCiz, fazla: fazlaCiz, karli: karliCiz,
-                   iade: iadeCiz, takas: takasCiz, terimler: terimlerCiz, alma: almaCiz, siparis: siparisCiz, raf: rafCiz, ara: araCiz,
+                   iade: iadeCiz, takas: takasCiz, terimler: terimlerCiz, alma: almaCiz, kritik: kritikCiz, siparis: siparisCiz, raf: rafCiz, ara: araCiz,
                    kStok: kStokCiz, kHareketsiz: kHareketsizCiz, kMiad: kMiadCiz }[durum.sekme];
   durum.kararlar = Object.fromEntries(kararGruplari(l).map((g) => [g.kod, g]));
   gecmisYaz(l.tum || l);
@@ -745,6 +747,8 @@ function kararGruplari(l) {
         neden: s.gerekce, etki: para(s.deger), etiket: "kazanç" }) },
     { kod: "alma", baslik: "Muadili rafta", ozet: "kasada kalır", satirlar: l.alma,
       karar: (s) => ({ eylem: "Muadilini ver", ton: "yapma", miktar: "sipariş vermeyin", neden: s.gerekce, etki: para(s.deger), etiket: "kasada kalır" }) },
+    { kod: "kritik", baslik: "Kritik stok", ozet: "kritik stokta bağlı", satirlar: l.kritik || [],
+      karar: (s) => ({ eylem: "Kritik stoğu gir", ton: "yap", miktar: `kritik stok ${sayi(s.oneri)}`, neden: s.gerekce, etki: para(s.deger), etiket: "kritik stokta bağlı" }) },
     { kod: "durdu", baslik: "Satışı durdu", ozet: "bağlı", satirlar: l.durdu,
       karar: (s) => ({ sure: s.oneri === "iade" ? iadeSonAy(s) : null, eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce.replace(/\. Varsayılan kurala göre depo miada (\d+) aydan az kalanı geri almıyor$/, ". Depo geri almaz: miada $1 aydan az kalmış").replace(/\. Varsayılan kurala göre depo miada \d+ ay kalana kadar geri alıyor$/, "")}. Beklerse ${ay(s.deger)}`,
         etki: para(s.deger), etiket: "bağlı para" }) },
@@ -948,7 +952,7 @@ const modelGunu = () => durum.model.bugun.toISOString().slice(0, 10);
 const uzunGun = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
 
 // Notun bağlanabileceği listeler: not hem gününde "Bugün yapılacaklar"da hem de o listenin başında görünür.
-const NOT_ETIKETLERI = ["sure", "siparis", "alma", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf", "kampanya", "nakit"];
+const NOT_ETIKETLERI = ["sure", "siparis", "alma", "kritik", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf", "kampanya", "nakit"];
 
 function notSatiri(n, tarihGoster, etiketGizle) {
   const sil = () => {
@@ -1093,7 +1097,7 @@ function etiketNotlari(kod) {
 // ---------------------------------------------------------------- Bugün: para manşeti ve demetlenmiş işler
 // Bütün öneri listelerinden tek sıra: önce süresi 7 gün içinde dolanlar (yakın tarih önce), sonra para etkisi büyük olanlar.
 // "Muadili rafta", "Fazla stok", "Daha kârlısını ver" yapılacak iş değil, sipariş ve tezgâh kuralıdır: ayrı durur.
-const KURAL_LISTELERI = ["alma", "fazla", "karli"];
+const KURAL_LISTELERI = ["alma", "fazla", "karli", "kritik"];
 function bugunIsleri(l) {
   const a = gunlukAdimlar(), gorulen = new Set(), isler = [];
   const esik = Number(durum.model.ayar.kucukIsTutar) || 0, haftalik = Number(durum.model.ayar.onemliHaftalikSatis) || 0;
@@ -1191,6 +1195,7 @@ function yeniBugunCiz(l) {
     h(uzun ? "h3" : "h2", {}, uzun ? "Akılda tut" : "Kurallar"),
     uzun ? h("p", { class: "kural-not" }, "Bunlar bugün yapılacak iş değil; sipariş verirken ve tezgâhta aklınızda olsun.") : null,
     h("ul", {},
+      kalanSay("kritik") ? h("li", {}, listeBag("kritik", `${sayi(kalanSay("kritik"))} ürün için kritik stok önerisi: eczane programınıza girin`, simge("ileri"))) : null,
       kalanSay("alma") ? h("li", {}, listeBag("alma", `${sayi(kalanSay("alma"))} ürünün muadili rafta yeterli: sipariş verme`, simge("ileri"))) : null,
       kalanSay("fazla") ? h("li", {}, listeBag("fazla", `${sayi(kalanSay("fazla"))} üründe fazla stok var: yeni sipariş verme`, simge("ileri"))) : null,
       kalanSay("karli") ? h("li", {}, listeBag("karli", `${sayi(kalanSay("karli"))} üründe rafta daha kârlı muadil var: tezgâhta onu öner`, simge("ileri"))) : null));
@@ -1863,6 +1868,7 @@ function terimlerCiz() {
     ["Kurtarılacak para", "Yapılacak işlerle kasaya dönecek ya da yanmaktan kurtulacak para; sipariş tutarı buna girmez."],
     ["Süresi yaklaşan", "İade hakkı ya da miadı önümüzdeki günlerde dolacak ürünler; en yakın tarih üstte."],
     ["Muadili rafta", "Rafta muadili yeterince olan ürün: yeni sipariş vermek yerine muadil verilir."],
+    ["Kritik stok", `Eczane programına ürün başına girilen alt sınır: stok buna düşünce ürün eksik listesine girer. Rafine'nin önerisi, ürünün satıldığı günlerin dörtte üçünde bir günde satılan en çok adetin depo gelene kadar geçen süreye (${sayi(a.teslimSaat)} saat) düşen payı, en az 1. Yalnız haftada en az ${sayi(a.onemliHaftalikSatis)} adet satan ürünler listelenir.`],
     ["Daha kârlısını ver", "Rafta aynı etken madde ve dozda daha kârlı bir ürün varken satılan ürün; tezgâhta o önerilir (hastanın ödeyeceği farkı ve hekimin tercihini gözetin)."],
     ["Depoyu ara", "Sipariş edilip uzun süredir gelmeyen ürün: depoya sorulur."],
     ["Gelen siparişi stoğa gir", "Teslim alınmış ama eczane programına stok olarak girilmemiş sipariş."],
@@ -2328,6 +2334,23 @@ function kayitliFiltreler() {
 
 // ---------------------------------------------------------------- diğer listeler
 
+function kritikCiz(satirlar) {
+  const a = durum.model.ayar;
+  const sutunlar = [
+    S.urun, S.barkod,
+    { ad: "Satış", hucre: (s) => s.urun.hiz >= 0.1 ? `günde ${sayi(Math.round(s.urun.hiz * 10) / 10)}` : `${sayi(Math.round(1 / s.urun.hiz))} günde 1`, csv: (s) => s.urun.hiz.toFixed(2) },
+    { ad: "Bir günde en çok", sayisal: true, hucre: (s) => sayi(s.urun.gunlukEnCok), csv: (s) => s.urun.gunlukEnCok },
+    { ad: "Önerilen kritik stok", sayisal: true, hucre: (s) => h("strong", {}, sayi(s.oneri)), csv: (s) => s.oneri },
+    { ad: "Stok", sayisal: true, hucre: (s) => sayi(s.urun.adet), csv: (s) => s.urun.adet },
+    S.gerekce,
+  ];
+  return [
+    panelUst(`Eczane programınız stok kritik stoğa düşünce ürünü eksik listesine alır. Önerilen sayı: ürünün satıldığı günlerin dörtte üçünde bir günde satılan en çok adet × depo gelene kadar geçen süre (${sayi(a.teslimSaat)} saat; Ayarlar'dan değişir), en az 1. Listede haftada en az ${sayi(a.onemliHaftalikSatis)} adet satan ürünler var; en çok satan üstte, oradan başlayın.${satirlar.yavas ? ` Daha az satan ${sayi(satirlar.yavas)} ürün için kritik stok 1 yeter ya da hiç tutmayabilirsiniz.` : ""}`,
+      satirlar, "kritik stokta bağlanan para", "kritik-stok", sutunlar),
+    ...isListesi("kritik", satirlar, "Kritik stok önerilecek, düzenli satan ürün yok.", { ek: (s) => [`stokta ${sayi(s.urun.adet)}`] }),
+  ];
+}
+
 function almaCiz(satirlar) {
   const sutunlar = [
     S.urun, S.barkod,
@@ -2515,7 +2538,8 @@ const ESIK_ALANLARI = [
     ["hizPenceresiGun", "Satış hızı son kaç günden hesaplansın", "gün"],
     ["siparisEsikGun", "Stok kaç günden az yetecekse uyarılsın", "gün"],
     ["hedefGun", "Sipariş önerisi stoğu kaç güne tamamlasın", "gün"],
-    ["enAzSatis", "Bu dönemde en az kaç adet satılan ürüne sipariş önerilsin", "adet"],
+    ["enAzSatis", "Bu dönemde en az kaç adet satılan ürüne sipariş ve kritik stok önerilsin", "adet"],
+    ["teslimSaat", "Depo siparişi kaç saatte geliyor (kritik stok önerisi bu süreyi karşılar)", "saat"],
     ["muadilYeterGun", "Muadil stoğu grubun talebini kaç gün karşılarsa ürün “Muadili rafta” listesine girsin", "gün"],
   ]],
   ["Para ve fazla stok", [
@@ -2570,7 +2594,7 @@ function ayarCiz() {
   const SIK_AYAR = ["Sipariş", "Bugün sayfası"];
   // Her grubun altında ayarların şu anki sonucu: rakamı değiştirmeden önce neyi etkilediği görülsün.
   const sayim = (kod, birim) => durum.kararlar && durum.kararlar[kod] ? `“${SEKME_ADI[kod]}” ${sayi(durum.kararlar[kod].satirlar.filter((s) => !gunlukAdimlar().yapilan.includes(isAnahtar(kod, s))).length)} ${birim}` : null;
-  const ETKI = { "Sipariş": [["siparis", "iş"], ["alma", "iş"]], "Para ve fazla stok": [["durdu", "iş"], ["fazla", "iş"], ["erit", "iş"]], "Raf ve özet": [["raf", "iş"], ["sure", "iş"]] };
+  const ETKI = { "Sipariş": [["siparis", "iş"], ["alma", "iş"], ["kritik", "ürün"]], "Para ve fazla stok": [["durdu", "iş"], ["fazla", "iş"], ["erit", "iş"]], "Raf ve özet": [["raf", "iş"], ["sure", "iş"]] };
   const etki = (baslik) => { const p = baslik === "Bugün sayfası" && durum.kareSayim
       ? KARE_ADLARI.map((ad, i) => `${ad} ${sayi(durum.kareSayim[i])}`)
       : (ETKI[baslik] || []).map(([k, b]) => sayim(k, b)).filter(Boolean);
