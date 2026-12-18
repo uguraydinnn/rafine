@@ -9,6 +9,7 @@ export const TURLER = {
   alis: "Alışlar",
   hareket: "Hareketler (satış ve alış birlikte)",
   siparis: "Siparişler",
+  miad: "Miad listesi (ürün ve son kullanma tarihi)",
   yok: "Bu sayfayı kullanma",
 };
 
@@ -16,12 +17,14 @@ export const TURLER = {
 export const ALANLAR = {
   stok: [
     ["barkod", "Barkod", true], ["adet", "Stok adedi", true], ["ad", "Ürün adı"], ["maliyet", "Birim maliyet"],
-    ["satis", "Satış fiyatı"], ["miad", "Miad"], ["depo", "Depo"], ["sogukZincir", "Soğuk zincir"],
+    ["satis", "Satış fiyatı"], ["miad", "Miad"], ["depo", "Depo"], ["sogukZincir", "Soğuk zincir"], ["tip", "Ürün tipi"],
   ],
   satis: [["barkod", "Barkod", true], ["tarih", "Tarih", true], ["adet", "Adet", true], ["ad", "Ürün adı"]],
   alis: [["barkod", "Barkod", true], ["tarih", "Tarih", true], ["adet", "Adet", true], ["ad", "Ürün adı"], ["maliyet", "Birim fiyat"]],
   hareket: [["barkod", "Barkod", true], ["tarih", "Tarih", true], ["adet", "Adet", true], ["tur", "İşlem türü", true], ["ad", "Ürün adı"]],
   siparis: [["barkod", "Barkod", true], ["tarih", "Sipariş tarihi", true], ["adet", "Adet", true], ["durum", "Durum"], ["depo", "Depo"], ["ad", "Ürün adı"]],
+  // Miad listesi stok listesinin yanına yüklenir; barkod yoksa ürün adıyla eşleşir (ikisinden biri yeter).
+  miad: [["miad", "Miad (en yakın)", true], ["adet", "Adet", true], ["barkod", "Barkod"], ["ad", "Ürün adı"], ["miadUzak", "Miad (en uzak)"]],
   yok: [],
 };
 
@@ -32,8 +35,10 @@ const ES_ANLAM = {
   adet: ["miktar", "adet", "adedi", "sayisi", "mevcut", "kalan", "bakiye", "stok"],
   maliyet: ["maliyet", "alis fiyat", "alis tutar", "depocu", "dsf", "birim fiyat", "net alis", "alis"],
   satis: ["satis fiyat", "perakende", "psf", "etiket fiyat", "kamu fiyat", "satis tutar", "satis"],
-  miad: ["miad", "skt", "s.k.t", "son kullanma"],
-  depo: ["depo", "tedarikci", "firma", "cari"],
+  miad: ["miad", "skt", "s.k.t", "son kullanma", "yakin"],
+  miadUzak: ["uzak"],
+  depo: ["depo", "tedarikci", "cari"], // "firma" alınmaz: stok dökümlerinde çoğu kez üretici firmadır, depo değil
+  tip: ["urun tipi", "urun turu", "urun grubu", "tipi"],
   tarih: ["tarih"],
   tur: ["islem turu", "hareket turu", "islem tipi", "tur", "tip", "islem"],
   durum: ["durum"],
@@ -78,7 +83,7 @@ function uygunMu(alan, baslik) {
   if (alan === "ad") return !/barkod|kod|tarih|fiyat|adet|miktar/.test(baslik);
   if (alan === "maliyet") return !/satis|tarih/.test(baslik);
   if (alan === "satis") return !/tarih|adet|miktar|hiz/.test(baslik);
-  if (alan === "depo") return !/fiyat|tarih/.test(baslik);
+  if (alan === "depo") return !/fiyat|tarih|toplam|tutar|iskonto|maliyet/.test(baslik); // "Depocu Fiyat", "Depocu Toplam" para sütunudur
   if (alan === "tarih") return !/miad|skt|son kullanma/.test(baslik);
   return true;
 }
@@ -88,7 +93,9 @@ export function turTahmin(basliklar, dosyaAdi = "", sayfaAdi = "") {
   const b = basliklar.map((x) => sade(x));
   const var_ = (...k) => b.some((x) => k.some((y) => x.includes(y)));
   const tarih = b.some((x) => x.includes("tarih") && !/miad|skt|son kullanma/.test(x));
-  if (!var_("barkod", "barcode", "gtin", "karekod")) return "yok";
+  // Miad raporu: "Yakın / Uzak" tarih sütunları, ya da barkodsuz ama miadlı bir ürün listesi.
+  if (var_("yakin") && var_("uzak")) return "miad";
+  if (!var_("barkod", "barcode", "gtin", "karekod")) return var_("miad", "skt", "son kullanma") && var_("urun", "ilac", "adi") ? "miad" : "yok";
   if (/sipar/.test(ad) || (tarih && var_("durum"))) return "siparis";
   if (/stok|envanter|sayim/.test(ad) && !tarih) return "stok";
   if (!tarih) return "stok";
@@ -196,6 +203,19 @@ export function donustur(satirlar, baslikSira, esleme, tur) {
     if (!satir.some((h) => String(h).trim() !== "")) continue;
     okunan++;
     const barkod = barkodCevir(al(satir, "barkod"));
+    if (tur === "miad") {
+      // Miad listesi: barkod ya da ürün adı yeter; toplam satırı gibi adsız satırlar atlanır.
+      const ad = metin(al(satir, "ad"));
+      if (!barkod && !ad) { atla("ürün adı ve barkod yok (toplam satırı olabilir)"); continue; }
+      const hamMiad = metin(al(satir, "miad"));
+      if (!hamMiad) { atla("miad boş (toplam satırı olabilir)"); continue; }
+      const miad = miadCevir(hamMiad);
+      if (!miad) { atla("miad okunamadı"); continue; }
+      const mAdet = sayiCevir(al(satir, "adet"));
+      if (mAdet === null || mAdet <= 0) { atla("adet okunamadı ya da sıfır"); continue; }
+      kayitlar.push({ barkod, ad, adet: mAdet, miad, miadUzak: miadCevir(al(satir, "miadUzak")) || miad });
+      continue;
+    }
     if (!barkod) { atla("barkod yok ya da geçersiz"); continue; }
     const adet = sayiCevir(al(satir, "adet"));
     if (adet === null) { atla("adet okunamadı"); continue; }
@@ -209,6 +229,7 @@ export function donustur(satirlar, baslikSira, esleme, tur) {
       if (!k.miad && metin(hamMiad)) atla("miad okunamadı (satır miadsız alındı)");
       k.depo = metin(al(satir, "depo"));
       k.sogukZincir = evetMi(al(satir, "sogukZincir"));
+      k.tip = metin(al(satir, "tip"));
     } else {
       k.tarih = tarihCevir(al(satir, "tarih"));
       if (!k.tarih) { atla("tarih okunamadı"); continue; }
@@ -248,6 +269,38 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
     if (k.satis > 0) u.satis = k.satis;
     if (k.depo && !u.depo) u.depo = k.depo;
     if (k.sogukZincir) u.sogukZincir = true;
+    if (k.tip && !u.tip) u.tip = k.tip;
+  }
+
+  // Miad listesi: stok listesinde miad yoksa buradan tamamlanır. Barkodla, yoksa ürün adıyla eşleşir;
+  // aynı adı taşıyan birden çok stok ürünü varsa eşleştirilmez (yanlış ürüne miad yazmamak için).
+  const miadOzet = { toplam: 0, eslesen: 0, bulunamayan: 0, belirsiz: 0 };
+  if (parcalar.miad?.kayitlar.length) {
+    const adaGore = new Map();
+    for (const k of parcalar.stok?.kayitlar || []) {
+      const a = sade(k.ad || "").replace(/\s+/g, " ").trim();
+      if (!a) continue;
+      if (!adaGore.has(a)) adaGore.set(a, new Set());
+      adaGore.get(a).add(k.barkod);
+    }
+    for (const k of parcalar.miad.kayitlar) {
+      miadOzet.toplam++;
+      let u = k.barkod ? urun.get(k.barkod) : null;
+      if (!u && k.ad) {
+        const aday = adaGore.get(sade(k.ad).replace(/\s+/g, " ").trim());
+        if (aday && aday.size > 1) { miadOzet.belirsiz++; continue; }
+        if (aday) u = urun.get([...aday][0]);
+      }
+      if (!u) { miadOzet.bulunamayan++; continue; }
+      miadOzet.eslesen++;
+      if (u.partiler.some((p) => p.miad)) continue; // stok dosyası miadı zaten veriyorsa o geçerlidir
+      // Rapor yalnız en yakın ve en uzak tarihi verir; kaç kutunun hangi tarihte olduğu bilinmediği için
+      // miadı bilinen adet temkinli davranılıp en yakın tarihe yazılır, kalanı miadsız kalır.
+      const toplam = u.partiler.reduce((t, p) => t + p.adet, 0), bilinen = Math.min(k.adet, toplam);
+      u.partiler = [{ miad: k.miad, adet: bilinen }];
+      if (toplam > bilinen) u.partiler.push({ miad: null, adet: toplam - bilinen });
+      if (k.miadUzak && k.miadUzak !== k.miad) u.miadUzak = k.miadUzak;
+    }
   }
 
   const hareketler = [];
@@ -279,7 +332,8 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
     return {
       barkod: u.barkod,
       ad: adlar.get(u.barkod) || (k ? k.ad : u.barkod),
-      tur: k ? "ilac" : "ilacDisi",
+      // Katalogda varsa ilaçtır; yoksa dosyadaki ürün tipine bakılır ("İLAÇ", "PASİF İLAÇ", "SERUMLAR"; "İLAÇ BERABERİ" ilaç değildir).
+      tur: k || /^(pasif )?ilac$|^serum/.test(sade(u.tip || "")) ? "ilac" : "ilacDisi",
       sogukZincir: u.sogukZincir, maliyet: Math.round(maliyet * 100) / 100, satis: u.satis || 0, depo: u.depo, partiler: u.partiler,
     };
   });
@@ -287,7 +341,7 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
   const ilkHareket = hareketler.length ? hareketler[0][1] : bugun;
   return {
     bicim: "ecza-ortak-1",
-    eczane: { ad: eczaneAdi, tarih: bugun, donemBaslangic: ilkHareket < bugun ? ilkHareket : bugun, kaynak: "Yüklenen dosyalar" },
+    eczane: { ad: eczaneAdi, tarih: bugun, donemBaslangic: ilkHareket < bugun ? ilkHareket : bugun, kaynak: "Yüklenen dosyalar", miadOzet },
     stok, hareketSutunlari: ["barkod", "tarih", "tur", "adet"], hareketler, siparisler,
   };
 }
@@ -299,7 +353,18 @@ export function eksikler(parcalar, eczane) {
   const satisVar = eczane.hareketler.some((h) => h[2] === "satis");
   if (!satisVar) u.push("Satış verisi yok: hangi ürünün satılmadığı ve sipariş önerileri hesaplanamaz.");
   if (parcalar.stok?.kayitlar.length && !parcalar.stok.kayitlar.some((k) => k.maliyet)) u.push("Stok listesinde maliyet sütunu yok: tutarlar 0 TL görünür.");
-  if (parcalar.stok?.kayitlar.length && !parcalar.stok.kayitlar.some((k) => k.miad)) u.push("Stok listesinde miad yok: iade filtresinde miad sınırı uygulanamaz.");
+  const mo = eczane.eczane?.miadOzet;
+  if (parcalar.miad?.kayitlar.length && mo) {
+    if (!parcalar.stok?.kayitlar.length) u.push("Miad listesi yüklü ama stok listesi yok: miadlar bir ürüne bağlanamadı.");
+    else {
+      const stokUrun = new Set(parcalar.stok.kayitlar.map((k) => k.barkod)).size;
+      const tr = (n) => n.toLocaleString("tr-TR");
+      u.push(`Miad listesi: ${tr(mo.eslesen)} ürünün miadı stok listesine işlendi` +
+        (mo.bulunamayan ? `; ${mo.bulunamayan} ürün stok listesinde bulunamadı` : "") +
+        (mo.belirsiz ? `; ${mo.belirsiz} ürün aynı adı taşıyan birden çok stok satırı olduğu için eşleştirilmedi` : "") +
+        `. Stoktaki ${tr(stokUrun)} ürünün ${tr(Math.max(0, stokUrun - mo.eslesen))} tanesinin miadı listede yok; onlar “miadı bilinmiyor” sayılır.`);
+    }
+  } else if (parcalar.stok?.kayitlar.length && !parcalar.stok.kayitlar.some((k) => k.miad)) u.push("Stok listesinde miad yok: süresi yaklaşan ve iade önerileri eksik kalır. Yazılımınızın miad raporunu da yükleyebilirsiniz.");
   if (!parcalar.siparis?.kayitlar.length) u.push("Sipariş verisi yok: “Raf bekliyor” listesi boş kalır.");
   return u;
 }

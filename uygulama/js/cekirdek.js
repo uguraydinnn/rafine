@@ -27,8 +27,8 @@ export const VARSAYILAN_AYAR = {
 
 export const VARSAYILAN_IADE_FILTRESI = {
   hareketsizAy: 12,        // en az bu kadar aydır satılmamış
-  miadEnAz: 6,             // miada kalan ay, alt sınır (boş = sınırsız)
-  miadEnCok: 12,           // miada kalan ay, üst sınır (boş = sınırsız)
+  miadEnAz: 12,            // miada kalan ay, alt sınır (boş = sınırsız). Depolar çoğunlukla miadı 1 yıldan uzun olanı geri alır (eczacı, 18 Ara 2026).
+  miadEnCok: 18,           // miada kalan ay, üst sınır (boş = sınırsız): iade hakkı önümüzdeki 6 ayda bitecek olanlar
   tur: "hepsi",            // hepsi | ilac | ilacDisi
   sogukHaric: true,        // soğuk zincir ürünlerini listeleme
   edilmezHaric: true,      // "iade edilmez" işaretlenenleri listeleme
@@ -588,7 +588,7 @@ export function miadListesi(model) {
 }
 
 // İade listesi: parti bazında. Aynı ürünün farklı miadlı partileri ayrı satırdır.
-// depoKurali: { "Depo A": 6 } -> o depo, miada en az 6 ay kalan ürünü iade alır.
+// depoKurali: { "Depo A": 12 } -> o depo, miada en az 12 ay kalan ürünü iade alır.
 // Kurala takılan partiler listelenmez; sayısı ve tutarı satirlar.kuralDisi içinde döner.
 export function iadeListesi(model, filtre, iadeEdilmez = new Set(), depoKurali = {}) {
   const satirlar = [];

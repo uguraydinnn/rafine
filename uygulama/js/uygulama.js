@@ -172,20 +172,20 @@ function veriyiGoster() {
       h("button", { class: "baglanti", type: "button", onclick: () => ekranAc("yukle") }, "Kendi dosyanızı yükleyin")));
   }
   if (durum.parcalar) {
-    const adlar = { stok: "Stok", satis: "Satışlar", alis: "Alışlar", hareket: "Hareketler", siparis: "Siparişler" };
+    const adlar = { stok: "Stok", satis: "Satışlar", alis: "Alışlar", hareket: "Hareketler", siparis: "Siparişler", miad: "Miad listesi" };
     const uyarilar = eksikler(durum.parcalar, durum.eczane);
     // Stok dosyası bir günden eskiyse öneriler o günün stoğuna dayanır: açıkça söylenir.
     const stokTarihi = durum.parcalar.stok?.tarih;
     const gecen = stokTarihi ? Math.round((new Date(bugunIso()) - new Date(stokTarihi)) / 86400000) : 0;
     bilgi.classList.toggle("eski", gecen >= 1);
-    bilgi.replaceChildren(
+    bilgi.replaceChildren(...[
       gecen >= 1 ? h("p", { class: "eski-veri" }, h("strong", {}, `Stok dosyası ${gecen === 1 ? "dün" : `${sayi(gecen)} gün önce`} yüklendi. `),
         "Öneriler o günün stoğuna göre; bugünkü dosyayı yükleyin. ",
         h("button", { class: "baglanti", type: "button", onclick: () => ekranAc("yukle") }, "Yeni dosya yükle")) : null,
       h("div", {}, h("strong", {}, "Kendi veriniz yüklü. "),
         Object.entries(durum.parcalar).map(([tur, p]) => `${adlar[tur]}: ${p.dosya} (${kisaTarih(p.tarih)}, ${sayi(p.kayitlar.length)} satır)`).join(" · "),
         " ", h("button", { class: "baglanti", type: "button", onclick: veriyiSil }, "Veriyi sil, örneğe dön")),
-      ...(uyarilar.length ? [h("ul", {}, uyarilar.map((u) => h("li", {}, u)))] : []));
+      ...(uyarilar.length ? [h("ul", {}, uyarilar.map((u) => h("li", {}, u)))] : [])].filter(Boolean));
   }
   durum.tumunuGoster = false;
   durum.demetSira = null; durum.demetDurum = null;

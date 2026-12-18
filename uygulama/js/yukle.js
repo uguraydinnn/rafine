@@ -19,7 +19,9 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   }
 
   function hesapla(s) {
-    s.eksik = (ALANLAR[s.tur] || []).filter(([alan, , zorunlu]) => zorunlu && (s.esleme[alan] === undefined || s.esleme[alan] === null));
+    const yok = (alan) => s.esleme[alan] === undefined || s.esleme[alan] === null;
+    s.eksik = (ALANLAR[s.tur] || []).filter(([alan, , zorunlu]) => zorunlu && yok(alan));
+    if (s.tur === "miad" && yok("barkod") && yok("ad")) s.eksik.push(["ad", "Barkod ya da ürün adı"]);
     s.sonuc = s.tur === "yok" || s.eksik.length ? null : donustur(s.satirlar, s.baslik.sira, s.esleme, s.tur);
   }
 
@@ -114,7 +116,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
         toplamAtlanan ? ` · ${toplamAtlanan.toLocaleString("tr-TR")} satır atlanacak` : ""),
       atlanan.length ? h("p", { class: "yuk-not" }, atlanan.map(([neden, n]) => `${n.toLocaleString("tr-TR")} satır: ${neden}`).join("; ")) : null,
       ilk ? h("p", { class: "yuk-not" }, "İlk kayıt: ",
-        [ilk.barkod, ilk.ad, `${ilk.adet} adet`, ilk.tarih, ilk.miad && `miad ${ilk.miad}`,
+        [ilk.barkod || null, ilk.ad, `${ilk.adet} adet`, ilk.tarih, ilk.miad && `miad ${ilk.miad}`,
          ilk.maliyet ? `${ilk.maliyet.toLocaleString("tr-TR")} TL` : null, ilk.depo, ilk.durum].filter(Boolean).join(" · ")) : null);
   }
 
@@ -159,18 +161,18 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
     Promise.resolve().then(() => tamam(girisler)).finally(() => { if (alDugme.isConnected) { alDugme.textContent = "Dosyaları içeri al"; ciz(); } });
   }
 
-  const secici = h("input", { type: "file", multiple: true, accept: ".xlsx,.xls,.csv,.txt", class: "gorunmez-giris",
+  const secici = h("input", { type: "file", multiple: true, accept: ".xlsx,.xls,.csv,.txt,.prnx", class: "gorunmez-giris",
     onchange: (e) => { dosyalariAl([...e.target.files]); e.target.value = ""; } });
   const alan = h("label", { class: "yuk-alan",
     ondragover: (e) => { e.preventDefault(); alan.classList.add("ustunde"); },
     ondragleave: () => alan.classList.remove("ustunde"),
     ondrop: (e) => { e.preventDefault(); alan.classList.remove("ustunde"); dosyalariAl([...e.dataTransfer.files]); },
   }, secici, h("strong", {}, "Dosyaları buraya bırakın ya da seçmek için tıklayın"),
-    h("span", {}, "Eczane yazılımınızdan aldığınız Excel (.xlsx) ya da CSV dosyaları: stok listesi, satışlar, siparişler. Birden çok dosya seçebilirsiniz."));
+    h("span", {}, "Eczane yazılımınızdan aldığınız Excel (.xls, .xlsx) ya da CSV dosyaları: stok listesi, satışlar, siparişler. Birden çok dosya seçebilirsiniz."));
 
   const dugumler = [
     h("div", { class: "panel-ust" }, h("div", {}, h("h2", { role: "heading", "aria-level": "1" }, "Veri yükle"),
-      h("p", {}, "Dosyalar bu bilgisayarda okunur ve burada saklanır; internete gönderilmez. Yüklediğiniz her tür (stok, satış, sipariş) öncekinin yerini alır; yüklemedikleriniz olduğu gibi kalır."))),
+      h("p", {}, "Dosyalar bu bilgisayarda okunur ve burada saklanır; internete gönderilmez. Yüklediğiniz her tür (stok, satış, sipariş, miad listesi) öncekinin yerini alır; yüklemedikleriniz olduğu gibi kalır."))),
     h("div", { class: "yuk-yardim" },
       h("h3", { role: "heading", "aria-level": "2" }, "Dosyayı nereden alırım?"),
       h("ol", {},
@@ -178,7 +180,8 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
         h("li", {}, "Varsa satış ve sipariş dökümlerini de aynı yoldan alın. Son 12 ayın satışı önerileri belirgin biçimde iyileştirir."),
         h("li", {}, "Dosyaları aşağıya bırakın. Sütunlar kendiliğinden eşleştirilir; eksik kalan olursa size sorulur.")),
       h("p", {}, h("strong", {}, "Gerekli sütunlar. "), "Stok listesi: barkod ve stok adedi (ürün adı, birim maliyet, satış fiyatı, miad ve depo varsa öneriler daha isabetli olur). " +
-        "Satışlar: barkod, tarih, adet. Siparişler: barkod, sipariş tarihi, adet."),
+        "Satışlar: barkod, tarih, adet. Siparişler: barkod, sipariş tarihi, adet. " +
+        "Stok listenizde miad yoksa yazılımınızın miad raporunu da bırakın (Excel ya da rapor önizleme dosyası, .prnx); barkod yoksa ürün adıyla eşleştirilir."),
       h("p", {}, "Örnek dosyalar: ",
         h("a", { href: "ornek/disa-aktarim/stok.xlsx", download: "ornek-stok.xlsx" }, "stok"), ", ",
         h("a", { href: "ornek/disa-aktarim/satislar.csv", download: "ornek-satislar.csv" }, "satışlar"), ", ",
