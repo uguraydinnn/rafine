@@ -1251,3 +1251,8 @@ body:has(.bildirim:not([hidden])) main { padding-bottom: 96px; }
 .depo-soru-satir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .depo-soru-satir input { flex: 1 1 220px; min-height: 40px; padding: 0 12px; border: 1px solid var(--alan-cizgi, var(--cizgi)); border-radius: 8px; background: var(--yuzey); color: var(--murekkep); font: inherit; }
 @media (pointer: coarse) { .depo-soru-satir input, .depo-soru-satir .dugme { min-height: 44px; } }
+
+/* 80: yoldaki siparis notu, telefonda takas dugmesi araligi */
+.is-yolda { margin-top: 6px; font-size: 0.875rem; color: var(--uyari-yazi); }
+.is-yolda .baglanti { font-size: inherit; }
+@media (max-width: 720px) { .is-meta > span:has(> .satir-islem) { margin-bottom: 12px; } }

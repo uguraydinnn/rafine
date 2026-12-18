@@ -277,7 +277,8 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
   const miadOzet = { toplam: 0, eslesen: 0, bulunamayan: 0, belirsiz: 0, sonrasi: 0, kapsamSon: null };
   if (parcalar.miad?.kayitlar.length) {
     // Raporun kapsadığı son ay: raporda görünmeyen ilacın miadı bundan sonradır (aşağıda).
-    miadOzet.kapsamSon = parcalar.miad.kayitlar.reduce((m, k) => ((k.miadUzak || k.miad) > m ? k.miadUzak || k.miad : m), "");
+    // En yakın tarihlerin en büyüğü: raporun kesin kapsadığı son ay (en uzak tarih raporun sınırını aşabilir).
+    miadOzet.kapsamSon = parcalar.miad.kayitlar.reduce((m, k) => (k.miad > m ? k.miad : m), "");
     const adaGore = new Map();
     for (const k of parcalar.stok?.kayitlar || []) {
       const a = sade(k.ad || "").replace(/\s+/g, " ").trim();

@@ -116,13 +116,13 @@ const depoOneriListesi = () => h("datalist", { id: "depoOneri" }, [...new Set([.
 // Depo bilgisi olmayan kendi verisinde, depoya göre çalışan listelerin başında tek satırlık soru.
 function depoSorusu() {
   if (!durum.parcalar || durum.ayar.varsayilanDepo || durum.model.depolar.length) return null;
-  const giris = h("input", { type: "text", id: "depoAdi", list: "depoOneri", maxlength: "60", placeholder: "ör. Alliance Healthcare", "aria-labelledby": "depoSoru",
-    oninput: () => { hata.hidden = true; giris.removeAttribute("aria-invalid"); } });
+  const giris = h("input", { type: "text", id: "depoAdi", list: "depoOneri", maxlength: "60", placeholder: "ör. Alliance Healthcare", "aria-label": "Depo adı", "aria-describedby": "depoSoru",
+    oninput: () => { hata.hidden = true; giris.removeAttribute("aria-invalid"); giris.setAttribute("aria-describedby", "depoSoru"); } });
   const hata = h("p", { class: "alan-hata", id: "depoHata", role: "alert", hidden: true }, "Depo adını yazın ya da listeden seçin.");
   const kaydet = (e) => {
     e.preventDefault();
     const ad = giris.value.trim();
-    if (!ad) { hata.hidden = false; giris.setAttribute("aria-invalid", "true"); giris.setAttribute("aria-describedby", "depoHata"); giris.focus(); return; }
+    if (!ad) { hata.hidden = false; giris.setAttribute("aria-invalid", "true"); giris.setAttribute("aria-describedby", "depoSoru depoHata"); giris.focus(); return; }
     durum.ayar.varsayilanDepo = ad; ayarYaz(); veriyiGoster();
     bildir(`Deposu bilinmeyen ürünler “${ad}” sayıldı. Başka depodan aldıklarınız için Ayarlar'dan değiştirebilirsiniz.`);
   };
@@ -481,8 +481,8 @@ document.querySelector(".atla").addEventListener("click", (e) => {
   e.preventDefault();
   const ilk = [...document.querySelectorAll("main .yap")].find((x) => x.offsetParent !== null);
   const hedef = ilk || document.getElementById(durum.sekme === "bugun" ? "karsilama" : "panel");
-  hedef.focus({ preventScroll: !!ilk });
-  if (!ilk) hedef.scrollIntoView({ block: "start" });
+  hedef.focus({ preventScroll: true });
+  (ilk ? ilk.closest(".is-kart") : hedef).scrollIntoView({ block: ilk ? "center" : "start" });
 });
 
 function sec(kod) {
@@ -767,6 +767,7 @@ function isIsaretKaldir(an) {
   delete a.kayit[an];
 }
 const yapilanKayitlari = () => Object.entries(gunlukAdimlar().kayit).map(([an, k]) => ({ an, ...k })).sort((x, y) => y.gun.localeCompare(x.gun));
+const ELDEN_CIKAR = ["iade", "takas", "durdu", "erit", "fazla", "sure"];
 function isKartiYap(grup, s, secenek = {}) {
   const a = gunlukAdimlar(), an = isAnahtar(grup.kod, s), bitti = a.yapilan.includes(an);
   const k = grup.karar(s), u = s.urun;
@@ -788,6 +789,9 @@ function isKartiYap(grup, s, secenek = {}) {
         u.sogukZincir ? h("span", { class: "rozet soguk" }, "soğuk zincir") : null),
       h("div", { class: "is-neden" }, k.neden),
       k.kacan ? h("div", { class: "is-kacan" }, "Rafta yokken günde ", h("strong", {}, para(k.kacan)), " kâr kaçar") : null,
+      // Elden çıkarılması önerilen üründen yolda sipariş varsa söylenir: aynı ürün "Raf bekliyor"da da görünür.
+      ELDEN_CIKAR.includes(grup.kod) && u.bekleyen > 0 ? h("div", { class: "is-yolda" }, `Yolda ${sayi(u.bekleyen)} adet daha var (“Raf bekliyor”). `,
+        h("button", { class: "baglanti", type: "button", onclick: () => sec("raf") }, "Siparişe bak")) : null,
       h("div", { class: "is-meta" }, [k.metaUrun && k.metaUrun.barkod ? `verilecek ürün ${k.metaUrun.barkod}` : null, k.metaUrun ? `yerine geçtiği ürün ${u.barkod}` : u.barkod, u.depo || s.depo, u.tur === "ilac" ? "ilaç" : "ilaç dışı", u.sinif ? { A: "cirosu yüksek", B: "cirosu orta", C: "cirosu düşük" }[u.sinif] : null,
         bitti && a.kayit[an] ? `yapıldı: ${a.kayit[an].gun === modelGunu() ? "bugün" : kisaTarih(a.kayit[an].gun)}` : null].filter(Boolean).join(" · "), ek.map((x) => h("span", {}, x)))),
     h("div", { class: "is-sag" },
@@ -1609,8 +1613,10 @@ function kampanyaCiz(kayitli) {
     oninput: (e) => {
       const metin = e.target.value.trim();
       const bulunan = metin.length < 2 ? [] : urunAra(durum.model, durum.katalog, metin, 8);
-      eslesenler.replaceChildren(...bulunan.map((r) => h("button", { class: "kampanya-urun", type: "button", onclick: () => urunSec(r.urun) },
-        h("span", {}, r.urun.ad), h("span", { class: "urun-alt" }, r.urun.adet ? `stokta ${sayi(r.urun.adet)} adet` : "stokta yok"))));
+      eslesenler.replaceChildren(...(metin.length >= 2 && !bulunan.length
+        ? [h("p", { class: "urun-alt", role: "status" }, "Eşleşen ürün yok. Adı kısaltın ya da barkodla arayın.")]
+        : bulunan.map((r) => h("button", { class: "kampanya-urun", type: "button", onclick: () => urunSec(r.urun) },
+          h("span", {}, r.urun.ad), h("span", { class: "urun-alt" }, r.urun.adet ? `stokta ${sayi(r.urun.adet)} adet` : "stokta yok")))));
     } });
 
   secici.id = "kampanyaAra";
@@ -1695,7 +1701,7 @@ function takasCiz(satirlar) {
     S.tutar("Bağlı para"),
     { ad: "Aylık maliyet", sayisal: true, hucre: (s) => para(s.aylik), csv: (s) => Math.round(s.aylik) },
     S.gerekce];
-  return [panelUst(`İade edilemeyen ve ${durum.model.ayar.hareketsizOzetAy} aydır satılmayan ürünler: ortak alımdan gelenler ya da deponun geri almadıkları. Ürünün gittiği bir eczaneyle takaslayın.`,
+  return [panelUst(`“İade edilemiyor” diye işaretlediğiniz ve ${durum.model.ayar.hareketsizOzetAy} aydır satılmayan ürünler; ürünün gittiği bir eczaneyle takaslayın. Süre Ayarlar'daki “satılmayan stok” eşiğidir (İade et listesinin kendi süresi var, filtresinden değişir).`,
       satirlar, "bağlı para", "takasa-cikar", sutunlar),
     ...isListesi("takas", satirlar, "Takasa çıkacak ürün yok. İade et listesinde depoya iade edemeyeceğiniz bir ürün görürseniz “İade edilemiyor, takasa çıkar”a basın; buraya gelir.",
       { ek: (s) => [s.miad ? `miad ${miadS(s)}` : null, s.urun.sonSatis ? `son satış ${tarihYaz(s.urun.sonSatis)}` : "hiç satılmadı", edilmezDugme(s.urun)] })];
@@ -1818,7 +1824,7 @@ function kutulariCiz() {
   const yuzde = (x) => (o.toplam ? Math.round((x / o.toplam) * 100) : 0);
   const dilimler = [
     { sinif: "d-miad", ad: `Miadı ${a.miadOzetAy} ay içinde dolacak`, tutar: d.miad, not: `${sayi(o.miadParti)} parti`, hedef: "kMiad" },
-    { sinif: "d-hareketsiz", ad: `${a.hareketsizOzetAy} aydır satılmayan, miadı uzak`, tutar: d.hareketsiz, not: `${sayi(o.hareketsizKalem)} kalem` + (o.hareketsiz - d.hareketsiz >= 1 ? `; ayrıca ${para(o.hareketsiz - d.hareketsiz)} tutarındaki satılmayan stok miadı yakın olduğu için üstteki dilimde` : ""), hedef: "kHareketsiz" },
+    { sinif: "d-hareketsiz", ad: `${a.hareketsizOzetAy} aydır satılmayan, miadı uzak`, tutar: d.hareketsiz, not: `${sayi(o.hareketsizNetKalem)} kalem` + (o.hareketsiz - d.hareketsiz >= 1 ? `; ayrıca ${para(o.hareketsiz - d.hareketsiz)} tutarındaki satılmayan stok miadı yakın olduğu için üstteki dilimde` : ""), hedef: "kHareketsiz" },
     { sinif: "d-saglikli", ad: "Satılan, miadı uzak", tutar: d.saglikli, not: "sorun görünmüyor", hedef: "kStok" },
   ];
   // Büyük toplam, sağda aylık bekleme maliyeti; kalın şerit (yüzdeler içinde); altta üç tutar, her biri listesini açar.
@@ -1837,7 +1843,7 @@ function kutulariCiz() {
       dilimler.filter((x) => x.tutar > 0).map((x) => h("span", { class: x.sinif, style: `flex: ${Math.max(x.tutar, 1)} 1 0` },
         yuzde(x.tutar) >= (matchMedia("(max-width: 560px)").matches ? 12 : 4) ? `%${yuzde(x.tutar)}` : ""))),
     h("div", { class: "dagilim-aciklama" }, dilimler.map((x) =>
-      h("button", { class: "dilim " + x.sinif + (durum.sekme === x.hedef ? " secili" : ""), type: "button", "aria-pressed": String(durum.sekme === x.hedef), title: `${x.not} · listeyi aç`, onclick: () => sec(x.hedef) },
+      h("button", { class: "dilim " + x.sinif + (durum.sekme === x.hedef ? " secili" : ""), type: "button", "aria-current": durum.sekme === x.hedef ? "page" : null, title: `${x.not} · listeyi aç`, onclick: () => sec(x.hedef) },
         h("span", { class: "tutar" }, para(x.tutar)),
         h("span", { class: "ad" }, h("span", { class: "nokta " + x.sinif }), x.ad),
         h("span", { class: "alt-not" }, x.not)))));

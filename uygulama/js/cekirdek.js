@@ -208,19 +208,23 @@ function benzerBul(urunler, anahtar, grup, barkod) {
 
 export function ozet(model) {
   const a = model.ayar;
-  let toplam = 0, hareketsiz = 0, hareketsizKalem = 0, miad = 0, miadKalem = 0, miadParti = 0, kalem = 0, hareketsizNet = 0;
+  let toplam = 0, hareketsiz = 0, hareketsizKalem = 0, miad = 0, miadKalem = 0, miadParti = 0, kalem = 0, hareketsizNet = 0, hareketsizNetKalem = 0;
   for (const u of model.urunler) {
     if (!u.adet) continue;
     kalem++;
     toplam += u.deger;
     if (u.hareketsizAy >= a.hareketsizOzetAy) { hareketsiz += u.deger; hareketsizKalem++; }
     let yakin = 0;
-    for (const p of u.partiler) if (p.miadAy !== null && p.miadAy <= a.miadOzetAy) { yakin += p.adet; miadParti++; }
+    // "Ya da sonrası" miad bir alt sınırdır; gerçek miad daha uzak olabileceği için "yakında dolacak" sayılmaz.
+    for (const p of u.partiler) if (p.miadAy !== null && !p.sonrasi && p.miadAy <= a.miadOzetAy) { yakin += p.adet; miadParti++; }
     if (yakin) { miad += yakin * u.maliyet; miadKalem++; }
     // Dağılım şeridi için: miadı yaklaşan partiler önce sayılır, satılmayan ürünün kalanı ikinci dilime girer.
-    if (u.hareketsizAy >= a.hareketsizOzetAy) hareketsizNet += u.deger - yakin * u.maliyet;
+    if (u.hareketsizAy >= a.hareketsizOzetAy) {
+      hareketsizNet += u.deger - yakin * u.maliyet;
+      if (u.adet > yakin) hareketsizNetKalem++; // ikinci dilimde kalan kalemler (miadı yakın kısmı birinci dilimde)
+    }
   }
-  return { kalem, toplam, hareketsiz, hareketsizKalem, miad, miadKalem, miadParti,
+  return { kalem, toplam, hareketsiz, hareketsizKalem, hareketsizNetKalem, miad, miadKalem, miadParti,
            dagilim: { miad, hareketsiz: hareketsizNet, saglikli: Math.max(0, toplam - miad - hareketsizNet) } };
 }
 
@@ -412,7 +416,7 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
     const kural = sayi(depoKurali[u.depo]), sinir = kural ?? sayi(filtre.miadEnAz);
     const kimin = kural !== null ? `${u.depo || "Depo"}` : "Varsayılan kurala göre depo";
     if (u.miadAy === null) return ["iade", "Miadı bilinmiyor; kutudan bakıp iade edin"];
-    if (sinir !== null && u.miadAy < sinir) return ["sat", `${kimin} miada ${sinir} aydan az kalanı geri almıyor`];
+    if (sinir !== null && !u.partiler[0]?.sonrasi && u.miadAy < sinir) return ["sat", `${kimin} miada ${sinir} aydan az kalanı geri almıyor`];
     return ["iade", sinir !== null ? `${kimin} miada ${sinir} ay kalana kadar geri alıyor` : "Miadı uzak, iade edilebilir"];
   };
   const satirlar = [];
@@ -460,7 +464,7 @@ export function eritListesi(model, haric = new Set()) {
     if (!u.adet || haric.has(u.barkod)) continue;
     let birikim = 0, kayip = 0, ilk = null;
     for (const p of u.partiler) {
-      if (p.miadAy === null) continue;
+      if (p.miadAy === null || p.sonrasi) continue; // alt sınır miadla "miadda yanacak" hesaplanmaz
       birikim += p.adet;
       if (p.miadAy > a.eritUfukAy) continue;
       const satilir = u.hiz * Math.max(0, p.miadAy) * 30.4375; // bu miada kadar satılabilecek toplam adet
@@ -503,7 +507,7 @@ export function sureListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
       const miadTarihi = miadSonu(p.miad);
       const miadGun = Math.round((miadTarihi - model.bugun) / GUN);
       const ortak = { urun: u, miad: p.miad, miadAy: p.miadAy, sonrasi: p.sonrasi, elde };
-      if (miadGun <= ufuk) {
+      if (miadGun <= ufuk && !p.sonrasi) {
         satirlar.push({ ...ortak, tur: "miad", gun: miadGun, sonGun: miadTarihi, adet: p.adet, deger: p.adet * u.maliyet,
           gerekce: miadGun < 0 ? "Miadı geçmiş; raftan çekin"
             : (miadGun === 0 ? "Miadı bugün doluyor" : `Miadı ${miadGun} gün sonra doluyor`) +
@@ -550,7 +554,7 @@ export function karliMuadilListesi(model) {
     satirlar.push({
       urun: u, hedef, fark, adet: Math.round(aylikAdet), deger: aylikAdet * fark,
       gerekce: `Aynı eşdeğer grubu. Adet başına kâr ${tl(u.kar)} yerine ${tl(hedef.kar)}; ` +
-        `ayda yaklaşık ${Math.round(aylikAdet)} adet satılıyor, rafta ${hedef.adet} adet var`,
+        `bu ürün ayda yaklaşık ${Math.round(u.hiz * 30.4375)} adet satılıyor; verilecek üründen rafta ${hedef.adet} adet var`,
     });
   }
   return satirlar.sort((x, y) => y.deger - x.deger);
@@ -585,7 +589,7 @@ export function miadListesi(model) {
   const satirlar = [];
   for (const u of model.urunler) {
     for (const p of u.partiler) {
-      if (p.miadAy === null || p.miadAy > model.ayar.miadOzetAy) continue;
+      if (p.miadAy === null || p.sonrasi || p.miadAy > model.ayar.miadOzetAy) continue;
       const satilacak = u.hiz * Math.max(0, p.miadAy) * 30.4375;
       satirlar.push({
         urun: u, miad: p.miad, miadAy: p.miadAy, sonrasi: p.sonrasi, adet: p.adet, deger: p.adet * u.maliyet,
