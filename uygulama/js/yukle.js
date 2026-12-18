@@ -105,7 +105,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   function ozetMetni(s) {
     if (s.tur === "yok") return h("p", { class: "yuk-ozet" }, "Bu sayfa içeri alınmayacak.");
     if (s.eksik.length) {
-      return h("p", { class: "yuk-ozet kotu" }, `Eksik: ${s.eksik.map((a) => a[1]).join(", ")}. Aşağıdan ilgili sütunu seçin.`);
+      return h("p", { class: "yuk-ozet kotu" }, `Eksik: ${s.eksik.map((a) => a[1]).join(", ")}. Yukarıdaki kutulardan ilgili sütunu seçin.`);
     }
     const atlanan = Object.entries(s.sonuc.atlanan);
     const toplamAtlanan = atlanan.filter(([n]) => !n.includes("miadsız alındı")).reduce((t, [, n]) => t + n, 0);
@@ -132,8 +132,8 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
           h("select", { onchange: (e) => { s.tur = e.target.value; s.esleme = eslemeBul(s); hesapla(s); ciz(); } },
             Object.entries(TURLER).map(([kod, ad]) => h("option", { value: kod, selected: s.tur === kod }, ad))))),
       (ALANLAR[s.tur] || []).length ? h("div", { class: "yuk-alanlar" },
-        ALANLAR[s.tur].map(([alan, ad, zorunlu]) => h("label", {}, ad + (zorunlu ? " *" : ""),
-          h("select", { onchange: (e) => {
+        ALANLAR[s.tur].map(([alan, ad, zorunlu]) => h("label", {}, ad + (zorunlu ? " (zorunlu)" : ""),
+          h("select", { "aria-invalid": zorunlu && (s.esleme[alan] === undefined || s.esleme[alan] === null) ? "true" : null, onchange: (e) => {
             if (e.target.value === "") delete s.esleme[alan]; else s.esleme[alan] = Number(e.target.value);
             hesapla(s); ciz();
           } }, secenekler(s.esleme[alan]))))) : null,

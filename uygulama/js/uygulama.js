@@ -124,6 +124,7 @@ function depoSorusu() {
     const ad = giris.value.trim();
     if (!ad) { hata.hidden = false; giris.setAttribute("aria-invalid", "true"); giris.setAttribute("aria-describedby", "depoSoru depoHata"); giris.focus(); return; }
     durum.ayar.varsayilanDepo = ad; ayarYaz(); veriyiGoster();
+    document.getElementById("panel").focus({ preventScroll: true });
     bildir(`Deposu bilinmeyen ürünler “${ad}” sayıldı. Başka depodan aldıklarınız için Ayarlar'dan değiştirebilirsiniz.`);
   };
   return h("form", { class: "uyari depo-soru", onsubmit: kaydet },
@@ -598,6 +599,7 @@ function ciz() {
   document.getElementById("altBilgi").hidden = !["bugun", "yukle"].includes(durum.sekme); const iz = odakIzi(); cizIc(); odakGeri(iz); }
 function cizIc() {
   const l = listeler();
+  durum.rafBarkod = new Set(((l.tum || l).raf || []).map((s) => s.urun.barkod)); // kartlardaki "Siparişe bak" yalnız listede olana
   const gm = gorunumModeli();
   l.kStok = stokListesi(gm);
   l.kHareketsiz = hareketsizListesi(gm);
@@ -707,12 +709,12 @@ function kararGruplari(l) {
     { kod: "alma", baslik: "Muadili rafta", ozet: "kasada kalır", satirlar: l.alma,
       karar: (s) => ({ eylem: "Muadilini ver", ton: "yapma", miktar: "sipariş vermeyin", neden: s.gerekce, etki: para(s.deger), etiket: "kasada kalır" }) },
     { kod: "durdu", baslik: "Satışı durdu", ozet: "bağlı", satirlar: l.durdu,
-      karar: (s) => ({ eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`,
+      karar: (s) => ({ sure: s.oneri === "iade" ? iadeSonAy(s) : null, eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`,
         etki: para(s.deger), etiket: "bağlı para" }) },
     { kod: "takas", baslik: "Takasa çıkar", ozet: "bağlı para", satirlar: l.takas || [],
       karar: (s) => ({ eylem: "Takasa çıkar", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`, etki: para(s.deger), etiket: "bağlı para" }) },
     { kod: "iade", baslik: "İade et", ozet: "geri döner", satirlar: l.iade,
-      karar: (s) => ({ eylem: "İade et", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}; ${ay(s.deger)}`, etki: para(s.deger), etiket: "geri döner" }) },
+      karar: (s) => ({ eylem: "İade et", ton: "yap", miktar: adet(s.adet), sure: iadeSonAy(s), neden: `${s.gerekce}; ${ay(s.deger)}`, etki: para(s.deger), etiket: "geri döner" }) },
     { kod: "erit", baslik: "Önce sat", ozet: "miadda yanacak", satirlar: l.erit,
       karar: (s) => ({ eylem: "Önce sat", ton: "yap", miktar: adet(s.adet),
         sure: s.miad ? { metin: `miad ${miadS(s)}`, ton: s.miadAy < 3 ? "kritik" : "dikkat" } : null,
@@ -767,6 +769,14 @@ function isIsaretKaldir(an) {
   delete a.kayit[an];
 }
 const yapilanKayitlari = () => Object.entries(gunlukAdimlar().kayit).map(([an, k]) => ({ an, ...k })).sort((x, y) => y.gun.localeCompare(x.gun));
+// İade sınırına bir aydan az kalan ürün: hakkı bu ay biter, kartta kırmızı rozetle söylenir.
+function iadeSonAy(s) {
+  if (s.miadAy === null || s.miadAy === undefined || s.sonrasi) return null;
+  const kural = durum.ayar.depoKurali[s.urun.depo], esik = Number(kural ?? durum.ayar.filtre.miadEnAz);
+  if (!Number.isFinite(esik)) return null;
+  const kalan = s.miadAy - esik;
+  return kalan >= 0 && kalan < 1 ? { metin: "iade hakkı bu ay bitiyor", ton: "kritik" } : null;
+}
 const ELDEN_CIKAR = ["iade", "takas", "durdu", "erit", "fazla", "sure"];
 function isKartiYap(grup, s, secenek = {}) {
   const a = gunlukAdimlar(), an = isAnahtar(grup.kod, s), bitti = a.yapilan.includes(an);
@@ -790,8 +800,8 @@ function isKartiYap(grup, s, secenek = {}) {
       h("div", { class: "is-neden" }, k.neden),
       k.kacan ? h("div", { class: "is-kacan" }, "Rafta yokken günde ", h("strong", {}, para(k.kacan)), " kâr kaçar") : null,
       // Elden çıkarılması önerilen üründen yolda sipariş varsa söylenir: aynı ürün "Raf bekliyor"da da görünür.
-      ELDEN_CIKAR.includes(grup.kod) && u.bekleyen > 0 ? h("div", { class: "is-yolda" }, `Yolda ${sayi(u.bekleyen)} adet daha var (“Raf bekliyor”). `,
-        h("button", { class: "baglanti", type: "button", onclick: () => sec("raf") }, "Siparişe bak")) : null,
+      ELDEN_CIKAR.includes(grup.kod) && u.bekleyen > 0 ? h("div", { class: "is-yolda" }, `Siparişte ${sayi(u.bekleyen)} adet daha var, rafa girmedi. `,
+        durum.rafBarkod?.has(u.barkod) ? h("button", { class: "baglanti", type: "button", onclick: () => sec("raf") }, "Siparişe bak") : null) : null,
       h("div", { class: "is-meta" }, [k.metaUrun && k.metaUrun.barkod ? `verilecek ürün ${k.metaUrun.barkod}` : null, k.metaUrun ? `yerine geçtiği ürün ${u.barkod}` : u.barkod, u.depo || s.depo, u.tur === "ilac" ? "ilaç" : "ilaç dışı", u.sinif ? { A: "cirosu yüksek", B: "cirosu orta", C: "cirosu düşük" }[u.sinif] : null,
         bitti && a.kayit[an] ? `yapıldı: ${a.kayit[an].gun === modelGunu() ? "bugün" : kisaTarih(a.kayit[an].gun)}` : null].filter(Boolean).join(" · "), ek.map((x) => h("span", {}, x)))),
     h("div", { class: "is-sag" },
@@ -1065,7 +1075,7 @@ function demetle(isler) {
     const dm = demetler.get(anahtar);
     dm.kodlar.add(x.g.kod);
     if (dm.kod !== x.g.kod) dm.kod = null;
-    if (dm.etiket !== x.etiket) dm.etiket = dm.baslik === "İade et" ? "geri döner" : dm.baslik === "Önce sat" ? "bağlı para" : "toplam tutar";
+    if (dm.etiket !== x.etiket) dm.etiket = dm.baslik === "İade et" ? "geri döner" : dm.baslik === "Önce sat" ? "risk altında" : "toplam tutar";
     dm.isler.push(x); dm.tutar += x.s.deger; dm.hedef = (dm.hedef || 0) + (x.hedef ? 1 : 0);
   }
   // Demet sırası: en önemli üç işinin puanı (kalabalık demet sırf kalabalık diye öne geçmesin).
@@ -1320,7 +1330,7 @@ function karneCiz() {
     const bas = h("button", { class: "kucuk-isler sinif-bas", type: "button", "aria-expanded": String(acik), "aria-controls": kimlik,
       onclick: () => { durum.karneSinif = acik ? null : k; durum.karneSinifTum = false; ciz(); } },
       h("span", { class: "sinif-harf s-" + k }, k),
-      h("span", { class: "sinif-ad" }, h("span", { class: "yb-ad" }, `${k} sınıfı`, h("span", { class: "yb-sayi" }, `${sayi(s.kalem)} ürün`)),
+      h("span", { class: "sinif-ad" }, h("span", { class: "yb-ad" }, `${k} sınıfı · ${{ A: "cirosu yüksek", B: "cirosu orta", C: "cirosu düşük" }[k]}`, h("span", { class: "yb-sayi" }, `${sayi(s.kalem)} ürün`)),
         h("span", { class: "sinif-not" }, SINIF_NOT[k])),
       h("span", { class: "sinif-rakam" }, h("span", {}, `satışın ${yuzde(s.satisPay)}'i`), h("span", {}, `bağlı paranın ${yuzde(s.bagliPay)}'i`), h("strong", {}, para(s.bagli))),
       h("span", { class: "yb-ac" }, acik ? "Gizle" : "Göster", simge("ok")));
@@ -1872,8 +1882,9 @@ function panelUst(aciklama, satirlar, tutarEtiketi, dosyaAdi, sutunlar) {
 // Miad rozeti: 3 aydan az kritik, 6 aydan az dikkat.
 function miadRozet(miad, miadAy, ek = "") {
   if (!miad) return h("span", { class: "rozet notr" }, "miad bilinmiyor");
-  const sinif = miadAy < 3 ? "kritik" : miadAy < 6 ? "dikkat" : "notr";
-  return h("span", { class: "rozet " + sinif, title: miadAy < 0 ? "Miadı geçmiş" : `Miada ${ayMetni(miadAy)} var` }, miadYaz(miad) + ek);
+  const alt = ek !== ""; // "ya da sonrası": gerçek miad daha uzak olabilir, renkle uyarılmaz
+  const sinif = alt ? "notr" : miadAy < 3 ? "kritik" : miadAy < 6 ? "dikkat" : "notr";
+  return h("span", { class: "rozet " + sinif, title: miadAy < 0 ? "Miadı geçmiş" : `Miada ${alt ? "en az " : ""}${ayMetni(miadAy)} var` }, miadYaz(miad) + ek);
 }
 
 function urunHucre(u) {
@@ -2342,7 +2353,7 @@ const ESIK_ALANLARI = [
   ]],
   ["Raf ve özet", [
     ["rafBeklemeGun", "Sipariş kaç gündür rafa girmediyse listelensin", "gün"],
-    ["hareketsizOzetAy", "Özette “satılmayan stok” kaç aydan sonra sayılsın", "ay"],
+    ["hareketsizOzetAy", "Kaç aydır satılmayan ürün “satılmayan stok” sayılsın (özet, Satılmayanlar ve Takasa çıkar)", "ay"],
     ["miadOzetAy", "Özette “miadı yaklaşan” kaç ay içinde dolanlar olsun", "ay"],
     ["sureUyariGun", "İade süresi ya da miadı kaç gün içinde dolacaklar “süresi yaklaşan” sayılsın", "gün"],
   ]],

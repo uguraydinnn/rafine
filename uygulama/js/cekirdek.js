@@ -699,7 +699,26 @@ export function urunAra(model, katalog, metin, sinir = 25) {
     const hedef = sade(u.ad) + " " + u.barkod;
     return parcalar.every((p) => hedef.includes(p));
   };
-  const stoktan = model.urunler.filter(uyar).sort((a, b) => b.adet - a.adet).slice(0, sinir);
+  // Bir harf yanlış, eksik ya da fazla yazılmışsa da bulsun (dört harften uzun sözcüklerde).
+  const birFark = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, fark = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++fark > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return fark + (a.length - i) + (b.length - j) <= 1;
+  };
+  const yakin = (u) => {
+    const sozcukler = sade(u.ad).split(/[^a-z0-9]+/).filter(Boolean);
+    return parcalar.every((p) => p.length < 4 ? sade(u.ad).includes(p) : sozcukler.some((s) => s.startsWith(p) || birFark(s.slice(0, p.length), p) || birFark(s.slice(0, p.length + 1), p)));
+  };
+  // Adı aranan sözcükle başlayan ürün öne gelir; sonra stok adedi.
+  const bas = (u) => (sade(u.ad).startsWith(parcalar[0]) ? 0 : 1);
+  let bulunan = model.urunler.filter(uyar);
+  if (!bulunan.length) bulunan = model.urunler.filter(yakin);
+  const stoktan = bulunan.sort((a, b) => bas(a) - bas(b) || b.adet - a.adet).slice(0, sinir);
   const gorulen = new Set(stoktan.map((u) => u.barkod));
   const sonuc = stoktan.map((u) => ({ urun: u, stokta: true }));
   // Stok kaydı olmayanlar: katalogdan bulunur, muadili stokta var mı bakılır.

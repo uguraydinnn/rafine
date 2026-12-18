@@ -802,7 +802,7 @@ main.tam-sayfa .alt-bilgi { max-width: 880px; margin: 0 auto; }
 .panel .ara-satir .ust-ara { flex: 1; min-width: 0; width: auto; margin: 0; }
 .ara-satir .araclar { display: flex; gap: 8px; margin: 0; flex-shrink: 0; }
 .ara-satir .simge-dugme { width: 48px; height: 48px; }
-@media (max-width: 560px) { .ara-satir .ust-ara > span:not(.simge-ara) { display: none; } .ara-satir .simge-dugme { width: 44px; height: 44px; } .ara-satir { gap: 6px; } }
+@media (max-width: 560px) { .ara-satir .ust-ara > span:not(.simge-ara) { display: none; } .ara-satir .simge-dugme { width: 44px; height: 44px; } .ara-satir { gap: 8px; } }
 .panel .ara-satir > .araclar { margin: 0; align-self: stretch; align-items: stretch; }
 .panel .ara-satir > .araclar .simge-dugme { height: auto; min-height: 44px; aspect-ratio: 1; }
 /* Açıklama her listede iki satırlık yer kaplar: listeler arasında geçerken arama satırı yerinden oynamaz. */
