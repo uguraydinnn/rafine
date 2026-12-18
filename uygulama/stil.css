@@ -1303,7 +1303,7 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
 /* 84: terim acilir yukari ve tasmaz, Diger gruplar Goster/Gizle */
 .is-etki .terim > summary { font-size: 0.8125rem; color: var(--soluk); }
 .terim[open] > p { top: auto; bottom: calc(100% + 6px); }
-@media (max-width: 720px) { .terim[open] > p { right: auto; left: 0; } }
+@media (max-width: 560px) { .terim[open] > p { right: auto; left: 0; } }
 .diger-gruplar .yb-goster::before { content: "Göster"; }
 .diger-gruplar[open] .yb-goster::before { content: "Gizle"; }
 .diger-gruplar .yb-ac { display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; }
@@ -1320,3 +1320,7 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
   .kenar-alt .ust-dugme { height: 36px; }
   .yan .sekme { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
 }
+
+/* 85: dokunmatik dokum satiri, kucuk isler icinde terim kirpilmasin */
+@media (pointer: coarse) { .manset-dokum > summary { min-height: 44px; display: flex; align-items: center; } }
+.kucuk-bolum:has(.terim[open]) { overflow: visible; }

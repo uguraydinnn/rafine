@@ -274,7 +274,7 @@ function yukleCiz() {
     durum.yukleEkran = yuklemeAc({
       h, hatirlanan: durum.ayar.eslesme, vazgec: ekranKapat,
     tamam: async (girisler) => {
-      const onceki = durum.parcalar;
+      const onceki = durum.parcalar, uyarilar = []; // uyarılar "Veri yüklendi" bildirimine eklenir, ayrı bildirimle silinmez
       const yeni = { ...(durum.parcalar || {}) };
       const turler = new Set(girisler.map((g) => g.tur));
       // Satış/alış ayrı dosyalarla "hareketler" dosyası aynı şeyi anlatır; ikisi birden tutulursa çift sayılır.
@@ -284,12 +284,14 @@ function yukleCiz() {
         let ayni = girisler.filter((g) => g.tur === tur);
         // İki stok dosyası büyük ölçüde aynı ürünleri içeriyorsa aynı stoğun iki dökümüdür: toplanırsa stok ikiye katlanır.
         if (tur === "stok" && ayni.length > 1) {
-          const ilk = new Set(ayni[0].kayitlar.map((k) => k.barkod)), son = ayni.at(-1);
-          const ortak = son.kayitlar.filter((k) => ilk.has(k.barkod)).length;
-          if (ortak > son.kayitlar.length / 2) {
-            ayni = [son];
-            setTimeout(() => bildir(`Stok dosyaları aynı ürünleri içeriyor; toplanmadı, yalnız “${son.dosya}” alındı.`, null, "", true), 0);
-          }
+          // Her dosya kendinden sonrakilerle karşılaştırılır: aynı ürünlerin büyük kısmını içeren eski döküm bırakılır.
+          const kalan = ayni.filter((g, i) => !ayni.slice(i + 1).some((s) => {
+            const b = new Set(s.kayitlar.map((k) => k.barkod));
+            return g.kayitlar.filter((k) => b.has(k.barkod)).length > g.kayitlar.length / 2;
+          }));
+          const atilan = ayni.filter((g) => !kalan.includes(g));
+          if (atilan.length) uyarilar.push(`Stok dosyaları büyük ölçüde aynı ürünleri içeriyor; toplanmadı: ${atilan.map((g) => `“${g.dosya}”`).join(", ")} alınmadı, ${kalan.map((g) => `“${g.dosya}”`).join(", ")} alındı.`);
+          ayni = kalan;
         }
         yeni[tur] = { kayitlar: ayni.flatMap((g) => g.kayitlar), dosya: ayni.map((g) => g.dosya).join(", "), tarih: bugunIso() };
       }
@@ -299,20 +301,20 @@ function yukleCiz() {
       durum.eczane = birlestir(yeni, durum.katalog, bugunIso());
       try { await depoYaz("parcalar", yeni); } catch (hata) {
         console.error(hata);
-        bildir("Veri şu an görünüyor ama tarayıcıya kaydedilemedi (tarayıcının deposu dolu ya da kapalı olabilir). Sayfayı kapatırsanız yeniden yüklemeniz gerekir.", null, "", true);
+        uyarilar.push("Veri şu an görünüyor ama tarayıcıya kaydedilemedi (tarayıcının deposu dolu ya da kapalı olabilir); sayfayı kapatırsanız yeniden yüklemeniz gerekir.");
       }
       durum.yukleEkran = null; durum.ayarForm = null;
       durum.sekme = "bugun";
       history.replaceState(null, "", "#bugun");
       veriyiGoster();
-      bildir("Veri yüklendi.", () => {
+      bildir(["Veri yüklendi.", ...uyarilar].join(" "), () => {
         (async () => {
           durum.parcalar = onceki;
           durum.eczane = onceki ? birlestir(onceki, durum.katalog, bugunIso()) : await fetch("ornek/ornek-eczane.json").then(jsonAl);
           try { if (onceki) await depoYaz("parcalar", onceki); else await depoSil("parcalar"); } catch (hata) { console.error(hata); }
           veriyiGoster();
         })();
-      });
+      }, "Geri al", uyarilar.length > 0);
       window.scrollTo(0, 0);
     },
   }).dugumler;
@@ -511,6 +513,7 @@ function sec(kod) {
   durum.listeNotAcik = null;
   durum.listeAra = "";
   durum.sira = durum.siraHafiza[kod] || null;
+  durum.depoTum = new Set(); // "kalanı göster" yalnız o listede ve o depoda geçerli
   if (kod !== "ara") { durum.arama = ""; araKutu.value = ""; }
   // Arama kutusuna yazarken yapılan geçişler tıklama sayılmaz: sayfa kaymaz, odak kutuda kalır.
   const tiklandi = (navigator.userActivation ? navigator.userActivation.isActive : false) && document.activeElement !== araKutu;
@@ -742,7 +745,7 @@ function kararGruplari(l) {
     { kod: "alma", baslik: "Muadili rafta", ozet: "kasada kalır", satirlar: l.alma,
       karar: (s) => ({ eylem: "Muadilini ver", ton: "yapma", miktar: "sipariş vermeyin", neden: s.gerekce, etki: para(s.deger), etiket: "kasada kalır" }) },
     { kod: "durdu", baslik: "Satışı durdu", ozet: "bağlı", satirlar: l.durdu,
-      karar: (s) => ({ sure: s.oneri === "iade" ? iadeSonAy(s) : null, eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce.replace(/\. Varsayılan kurala göre depo [^.]*$/, "")}. Beklerse ${ay(s.deger)}`,
+      karar: (s) => ({ sure: s.oneri === "iade" ? iadeSonAy(s) : null, eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce.replace(/\. Varsayılan kurala göre depo miada (\d+) aydan az kalanı geri almıyor$/, ". Depo geri almaz: miada $1 aydan az kalmış").replace(/\. Varsayılan kurala göre depo miada \d+ ay kalana kadar geri alıyor$/, "")}. Beklerse ${ay(s.deger)}`,
         etki: para(s.deger), etiket: "bağlı para" }) },
     { kod: "takas", baslik: "Takasa çıkar", ozet: "bağlı para", satirlar: l.takas || [],
       karar: (s) => ({ eylem: "Takasa çıkar", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`, etki: para(s.deger), etiket: "bağlı para" }) },
@@ -832,7 +835,7 @@ const etiketTerim = (etiket) => (ETIKET_TANIM[etiket]
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const acik = document.querySelector("details.terim[open]");
-  if (acik) { acik.open = false; acik.querySelector("summary").focus(); }
+  if (acik) { const ic = acik.contains(document.activeElement); acik.open = false; if (ic) acik.querySelector("summary").focus(); }
 });
 document.addEventListener("pointerdown", (e) => { for (const d of document.querySelectorAll("details.terim[open]")) if (!d.contains(e.target)) d.open = false; });
 const ELDEN_CIKAR = ["iade", "takas", "durdu", "erit", "fazla", "sure"];
@@ -1015,7 +1018,9 @@ function alarmIzniIste() {
 
 function alarmCal(n) {
   const kutu = document.getElementById("bildirim");
-  clearTimeout(bildirimSayaci);
+  clearTimeout(bildirimSayaci); clearTimeout(bildirimKapanis); kutu.classList.remove("kapaniyor");
+  kutu.onmouseenter = kutu.onfocusin = kutu.onmouseleave = kutu.onfocusout = null; // önceki bildirimin zamanlayıcısı alarmı kapatmasın
+  sonGeriAl = null; bildirimKalici = true; kutu.setAttribute("role", "alert");
   const kapat = () => { kutu.hidden = true; kutu.replaceChildren(); };
   kutu.replaceChildren(h("span", {}, h("strong", {}, `Alarm ${n.saat} `), n.metin),
     h("button", { class: "baglanti", type: "button", onclick: () => { n.bitti = true; ayarYaz(); ciz(); kapat(); } }, "Bitti"),
@@ -1228,7 +1233,9 @@ function yeniBugunCiz(l) {
     if (!gorunsun) return h("section", { class: "demet kapali", "data-iz": "demet:" + dm.anahtar },
       h("button", { class: "kucuk-isler", type: "button", "aria-expanded": "false", onclick: () => { durum.demetDurum.set(dm.anahtar, true); ciz(); [...document.querySelectorAll(".demet-gizle")].find((b) => b.getAttribute("aria-label") === `Gizle: ${dm.baslik}${dm.depo ? " · " + dm.depo : ""}`)?.focus({ preventScroll: true }); } },
         h("span", { class: "yb-ad" }, dm.baslik, dm.depo ? h("span", { class: "demet-depo" }, dm.depo) : null, h("span", { class: "yb-sayi" }, `${sayi(dm.isler.length)} iş`)),
-        h("span", { class: "yb-tutar" }, h("strong", {}, para(dm.tutar)), dm.etiket ? ` ${dm.etiket}` : ""),
+        h("span", { class: "yb-tutar" }, ...(dm.olcu && dm.olcu.size > 1
+          ? [...dm.olcu.entries()].flatMap(([et, v], i) => [i ? " · " : "", h("strong", {}, para(v)), ` ${et}`])
+          : [h("strong", {}, para(dm.tutar)), dm.etiket ? ` ${dm.etiket}` : ""])),
         h("span", { class: "yb-ac" }, "Göster", simge("ok"))));
     return h("section", { class: "demet", "data-iz": "demet:" + dm.anahtar },
       h("div", { class: "demet-bas" },
@@ -1541,7 +1548,14 @@ function nakitCiz(l) {
   const n = durum.ayar.nakit;
   const kaydet = () => { ayarYaz(); ciz(); };
   // Türkçe yazım da okunur: "250.000" -> 250000, "1.234,50" -> 1234.5
-  const sayiAl = (v) => { const t = String(v).trim().replace(/\s|₺/g, ""); if (t === "") return ""; const n = Number(/,/.test(t) ? t.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "") : t); return Number.isFinite(n) ? n : ""; };
+  const sayiAl = (v) => {
+    let t = String(v).trim().replace(/\s|₺|tl$/gi, "");
+    if (t === "") return "";
+    const eksi = /^[-−]/.test(t); t = t.replace(/^[-−]/, "");
+    const n = Number(/,/.test(t) ? t.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "") : t);
+    if (!Number.isFinite(n)) { bildir(`“${String(v).trim()}” tutar olarak okunamadı; yalnız rakam yazın (ör. 250.000 ya da 1.234,50).`); return ""; }
+    return eksi ? -n : n;
+  };
   const parcalar = [h("div", { class: "panel-ust" }, h("div", {}, h("h2", {}, "Nakit akışı"),
     h("p", {}, `Kasadaki parayı, beklediğiniz tahsilatları ve ödemelerinizi yazın; önümüzdeki ${durum.model.ayar.nakitUfukGun} gün hafta hafta hesaplanır ve sipariş önerileri bu paraya göre ayrılır.`)))];
 
@@ -2552,6 +2566,7 @@ function ayarCiz() {
       h("button", { class: "dugme sade", type: "button", onclick: () => {
         for (const g of form.querySelectorAll("input[type=number]")) {
           if (g.name.startsWith("depo:")) continue; // depo iade kuralları eczaneye özgüdür; varsayılanı yoktur
+          if (g.name === "varsayilanIadeAy") { g.value = VARSAYILAN_IADE_FILTRESI.miadEnAz; continue; }
           g.value = VARSAYILAN_AYAR[g.name];
         }
         durum.ayarKirli = true;
