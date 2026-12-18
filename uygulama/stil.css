@@ -1324,3 +1324,19 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
 /* 85: dokunmatik dokum satiri, kucuk isler icinde terim kirpilmasin */
 @media (pointer: coarse) { .manset-dokum > summary { min-height: 44px; display: flex; align-items: center; } }
 .kucuk-bolum:has(.terim[open]) { overflow: visible; }
+
+/* 86: acil / onemli dort kutu */
+.kare-bas { margin: 24px 8px 8px; }
+.kare-bas:first-of-type { margin-top: 16px; }
+.kare-bas h2 { margin: 0; font-size: 1.1875rem; font-weight: 600; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.kare-bas p { margin: 4px 0 0; color: var(--ikincil); font-size: 0.875rem; max-width: 68ch; }
+.kare-no { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--murekkep); color: var(--yuzey); font-size: 0.8125rem; font-weight: 600; font-family: var(--sayi-yazi); }
+.kare-bas.kare-2 .kare-no, .kare-kutu .kare-no { background: var(--secili); color: var(--murekkep); }
+.kare-kutu { margin: 12px 0; }
+.kare-kutu > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--kart-kenar); }
+.kare-kutu > summary::-webkit-details-marker { display: none; }
+.kare-kutu > summary .yb-ac { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; }
+.kare-kutu .yb-goster::before { content: "Göster"; }
+.kare-kutu[open] .yb-goster::before { content: "Gizle"; }
+.kare-kutu[open] > summary .yb-ac svg { transform: rotate(180deg); }
+.kare-not { margin: 8px 8px; color: var(--ikincil); font-size: 0.875rem; max-width: 68ch; }

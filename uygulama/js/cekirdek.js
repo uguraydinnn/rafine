@@ -21,7 +21,8 @@ export const VARSAYILAN_AYAR = {
   kampanyaEnCokGun: 180,   // kampanya önerisi stoğu en çok kaç güne çıkarabilir (satış hızı değişebilir)
   eritUfukAy: 12,          // "önce sat" için miada kaç ay kalan partilere bakılır
   sureUyariGun: 30,        // iade süresi ya da miadı bu kadar gün içinde dolacak partiler "süresi yaklaşan"
-  kucukIsTutar: 1000,      // Bugün'de bu tutarın altındaki, süresi yakın olmayan işler "küçük işler" diye toplanır (0 = hepsi görünür)
+  kucukIsTutar: 1000,      // Bugün'de bu tutarın altındaki iş "önemli" sayılmaz (ürün sık satmıyorsa); 0 = her iş önemli
+  onemliHaftalikSatis: 1,  // haftada en az bu kadar satan ürünün işi "önemli" sayılır (acil/önemli dört kutusu)
   hedefEkIs: 5,            // günlük hedef = süresi bugün dolan işler + en değerli bu kadar iş
 };
 
