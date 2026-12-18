@@ -407,7 +407,7 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
   const a = model.ayar;
   const sayi = (x) => (x === "" || x === null || x === undefined ? null : Number(x));
   const oner = (u) => {
-    if (iadeEdilmez.has(u.barkod)) return ["sat", "“İade edilemiyor” diye işaretli"];
+    if (iadeEdilmez.has(u.barkod)) return ["takas", "“İade edilemiyor” diye işaretli; ürünün gittiği bir eczaneyle takaslayın"];
     if (u.sogukZincir && filtre.sogukHaric) return ["sat", "Soğuk zincir ürünü, iadesi alınmaz"];
     const kural = sayi(depoKurali[u.depo]), sinir = kural ?? sayi(filtre.miadEnAz);
     const kimin = kural !== null ? `${u.depo || "Depo"}` : "Genel kabule göre depo";
@@ -522,6 +522,17 @@ export function sureListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
     }
   }
   return satirlar.sort((x, y) => x.gun - y.gun || y.deger - x.deger);
+}
+
+// Takasa çıkar: eczacının "iade edilemiyor" diye işaretlediği (depodan alınmamış ya da depo geri almıyor)
+// ve uzun süredir satılmayan ürünler. Çıkış yolu, ürünün satıldığı başka bir eczaneyle takastır.
+export function takasListesi(model, iadeEdilmez = new Set(), haric = new Set()) {
+  const a = model.ayar;
+  return model.urunler.filter((u) => u.adet > 0 && iadeEdilmez.has(u.barkod) && !haric.has(u.barkod) && u.hareketsizAy >= a.hareketsizOzetAy)
+    .map((u) => ({ urun: u, adet: u.adet, deger: u.deger, aylik: aylikMaliyet(model, u.deger),
+      miad: u.partiler[0]?.miad || null, miadAy: u.miadAy, sonrasi: !!u.partiler[0]?.sonrasi,
+      gerekce: `${hareketsizMetni(u).replace(/^./, (h) => h.toLocaleUpperCase("tr"))}. İade edilemiyor; ürünün gittiği bir eczaneyle takaslayın` }))
+    .sort((x, y) => y.deger - x.deger);
 }
 
 // Aynı eşdeğer grubunda, rafta daha kârlısı varken satılan ürünler.

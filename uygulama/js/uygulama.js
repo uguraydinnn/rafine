@@ -4,7 +4,7 @@
 import {
   VARSAYILAN_AYAR, VARSAYILAN_IADE_FILTRESI, katalogHazirla, modelKur, urunFormu, ozet, abcOzeti, iadeListesi, siparisVeAlma,
   rafBekleyen, urunAra, ayMetni, stokListesi, hareketsizListesi, miadListesi,
-  aylikMaliyet, karlilikListesi, nakitAkisi, siparisButcesi, kampanyaButcesi, kampanyaDegerlendir, sureListesi, durduListesi, fazlaStokListesi, eritListesi, karliMuadilListesi,
+  aylikMaliyet, karlilikListesi, nakitAkisi, siparisButcesi, kampanyaButcesi, kampanyaDegerlendir, sureListesi, durduListesi, fazlaStokListesi, eritListesi, karliMuadilListesi, takasListesi,
 } from "./cekirdek.js";
 import { birlestir, eksikler } from "./iceAktar.js";
 import { depoAl, depoYaz, depoSil } from "./depo.js";
@@ -326,7 +326,9 @@ function listeler() {
   const gorulen = new Set(iade.map((s) => s.urun.barkod));
   const durdu = durduListesi(m, gorulen, durum.ayar.filtre, edilmez, durum.ayar.depoKurali);
   for (const s of durdu) gorulen.add(s.urun.barkod);
-  const l = { sure: sureListesi(m, { ...durum.ayar.filtre, tur: "hepsi" }, edilmez, durum.ayar.depoKurali), iade, alma, siparis, raf: rafBekleyen(m), durdu, kampanya: kayitliKampanyalar(siparis.reduce((t, s) => t + s.deger, 0)),
+  const takas = takasListesi(m, edilmez, gorulen);
+  for (const s of takas) gorulen.add(s.urun.barkod);
+  const l = { sure: sureListesi(m, { ...durum.ayar.filtre, tur: "hepsi" }, edilmez, durum.ayar.depoKurali), iade, alma, siparis, raf: rafBekleyen(m), durdu, takas, kampanya: kayitliKampanyalar(siparis.reduce((t, s) => t + s.deger, 0)),
            erit: eritListesi(m, gorulen), fazla: fazlaStokListesi(m, gorulen), karli: karliMuadilListesi(m) };
   // Nakit girilmişse ve önerilerin tamamına yetmiyorsa: parası çıkmayan kalemler "ertele" diye işaretlenir ve sona alınır.
   const n = nakitHesapla(l);
@@ -357,6 +359,7 @@ const SEKMELER = [
   { kod: "alma", ad: "Muadili rafta" },
   { kod: "durdu", ad: "Satışı durdu" },
   { kod: "iade", ad: "İade et" },
+  { kod: "takas", ad: "Takasa çıkar" },
   { kod: "erit", ad: "Önce sat" },
   { kod: "fazla", ad: "Fazla stok" },
   { kod: "karli", ad: "Daha kârlısını ver" },
@@ -374,7 +377,7 @@ const araKutu = document.getElementById("ustAra");
 const araEtiket = araKutu.closest("label");
 // Arama kutusu Stok dökümünün dört listesinin de başında durur; arama bitince gelinen listeye dönülür.
 const STOK_LISTELERI = ["kStok", "kHareketsiz", "kMiad", "kKar"];
-const IS_LISTELERI = ["sure", "siparis", "alma", "durdu", "iade", "erit", "fazla", "karli", "raf"];
+const IS_LISTELERI = ["sure", "siparis", "alma", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf"];
 
 // Yedek düğmeleri Ayarlar sayfasında durur; düğüm baştan alınır, sayfa çizilirken yerine konur.
 const yedekKutu = document.querySelector(".alt-araclar");
@@ -420,6 +423,7 @@ const SIMGE = {
   durdu: '<circle cx="10" cy="10" r="7"/><path d="M8.2 7.5v5M11.8 7.5v5"/>',
   iade: '<path d="M7 4.5L3.5 8 7 11.5"/><path d="M3.5 8H12a4.25 4.25 0 0 1 0 8.5H8.5"/>',
   erit: '<path d="M10 16.5V4M5 9l5-5 5 5"/>',
+  takas: '<path d="M4 7h11.5M12.5 4l3 3-3 3"/><path d="M16 13H4.5M7.5 10l-3 3 3 3"/>',
   fazla: '<path d="M10 3l7 3.5-7 3.5-7-3.5z"/><path d="M3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5"/>',
   karli: '<path d="M4 7h11.5M12.5 4l3 3-3 3M16 13H4.5M7.5 10l-3 3 3 3"/>',
   raf: '<path d="M3 6.5L10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M3 6.5l7 3.5 7-3.5M10 10v7"/>',
@@ -621,7 +625,7 @@ function cizIc() {
   if (!karsilama.hidden) karsilama.replaceChildren(...karsilamaCiz(l).filter(Boolean));
   const panel = document.getElementById("panel");
   const cizici = { bugun: bugunCiz, ayar: ayarCiz, yukle: yukleCiz, takvim: takvimCiz, nakit: nakitCiz, karne: karneCiz, kKar: karlilikCiz, kampanya: kampanyaCiz, sure: sureCiz, durdu: durduCiz, erit: eritCiz, fazla: fazlaCiz, karli: karliCiz,
-                   iade: iadeCiz, alma: almaCiz, siparis: siparisCiz, raf: rafCiz, ara: araCiz,
+                   iade: iadeCiz, takas: takasCiz, alma: almaCiz, siparis: siparisCiz, raf: rafCiz, ara: araCiz,
                    kStok: kStokCiz, kHareketsiz: kHareketsizCiz, kMiad: kMiadCiz }[durum.sekme];
   durum.kararlar = Object.fromEntries(kararGruplari(l).map((g) => [g.kod, g]));
   gecmisYaz(l.tum || l);
@@ -697,8 +701,10 @@ function kararGruplari(l) {
     { kod: "alma", baslik: "Muadili rafta", ozet: "kasada kalır", satirlar: l.alma,
       karar: (s) => ({ eylem: "Muadilini ver", ton: "yapma", miktar: "sipariş vermeyin", neden: s.gerekce, etki: para(s.deger), etiket: "kasada kalır" }) },
     { kod: "durdu", baslik: "Satışı durdu", ozet: "bağlı", satirlar: l.durdu,
-      karar: (s) => ({ eylem: s.oneri === "iade" ? "İade et" : "Önce sat", ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`,
+      karar: (s) => ({ eylem: (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), ton: "yap", miktar: `${adet(s.adet)} bekliyor`, neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`,
         etki: para(s.deger), etiket: "bağlı para" }) },
+    { kod: "takas", baslik: "Takasa çıkar", ozet: "bağlı para", satirlar: l.takas || [],
+      karar: (s) => ({ eylem: "Takasa çıkar", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}. Beklerse ${ay(s.deger)}`, etki: para(s.deger), etiket: "bağlı para" }) },
     { kod: "iade", baslik: "İade et", ozet: "geri döner", satirlar: l.iade,
       karar: (s) => ({ eylem: "İade et", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}; ${ay(s.deger)}`, etki: para(s.deger), etiket: "geri döner" }) },
     { kod: "erit", baslik: "Önce sat", ozet: "miadda yanacak", satirlar: l.erit,
@@ -857,7 +863,7 @@ const modelGunu = () => durum.model.bugun.toISOString().slice(0, 10);
 const uzunGun = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
 
 // Notun bağlanabileceği listeler: not hem gününde "Bugün yapılacaklar"da hem de o listenin başında görünür.
-const NOT_ETIKETLERI = ["sure", "siparis", "alma", "durdu", "iade", "erit", "fazla", "karli", "raf", "kampanya", "nakit"];
+const NOT_ETIKETLERI = ["sure", "siparis", "alma", "durdu", "iade", "takas", "erit", "fazla", "karli", "raf", "kampanya", "nakit"];
 
 function notSatiri(n, tarihGoster, etiketGizle) {
   const sil = () => {
@@ -1040,7 +1046,7 @@ function bugunIsleri(l) {
 // Demet: tek harekette biten işler bir arada (aynı depoya iade, aynı depoya sipariş, tezgâhta öne alınacaklar).
 // İş türleri arasında gidip gelmek yerine bir demet bitirilir, sonra öbürüne geçilir.
 const DEPOSUZ_EYLEM = { "Önce sat": "Önce sat", "Miadı dolmadan sat": "Önce sat", "Raftan çek": "Raftan çek",
-  "Stoğa gir": "Gelen siparişi stoğa gir", "Ertele": "Siparişi ertele", "Kampanyadan al": "Kampanyadan al" };
+  "Stoğa gir": "Gelen siparişi stoğa gir", "Ertele": "Siparişi ertele", "Kampanyadan al": "Kampanyadan al", "Takasa çıkar": "Takasa çıkar" };
 function demetle(isler) {
   const demetler = new Map();
   for (const x of isler) {
@@ -1665,15 +1671,28 @@ function sureCiz(satirlar) {
 function durduCiz(satirlar) {
   const sutunlar = [S.urun, S.barkod,
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
-    { ad: "Öneri", hucre: (s) => (s.oneri === "iade" ? "İade et" : "Önce sat"), csv: (s) => (s.oneri === "iade" ? "İade et" : "Önce sat") },
+    { ad: "Öneri", hucre: (s) => (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat"), csv: (s) => (s.oneri === "iade" ? "İade et" : s.oneri === "takas" ? "Takasa çıkar" : "Önce sat") },
     { ad: "Kaç gündür", sayisal: true, hucre: (s) => `${sayi(s.gun)} gün`, csv: (s) => s.gun },
     { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad || "" },
     S.tutar("Bağlı para"),
     { ad: "Aylık maliyet", sayisal: true, hucre: (s) => para(s.aylik), csv: (s) => Math.round(s.aylik) },
     S.gerekce];
-  return [panelUst(`Düzenli satılırken ${durum.model.ayar.durmaGun} gündür hiç satılmayan ürünler; hekim gitmiş ya da muadile dönülmüş olabilir. Her ürün için tek öneri var: depo geri alıyorsa iade edin, almıyorsa öne alıp satın.`,
+  return [panelUst(`Düzenli satılırken ${durum.model.ayar.durmaGun} gündür hiç satılmayan ürünler; hekim gitmiş ya da muadile dönülmüş olabilir. Her ürün için tek öneri var: depo geri alıyorsa iade edin, almıyorsa öne alıp satın; iade edilemiyorsa takasa çıkarın.`,
     satirlar, "bağlı para", "satisi-durdu", sutunlar),
-    ...isListesi("durdu", satirlar, "Satışı aniden duran ürün görünmüyor.", { ek: (s) => [s.miad ? `miad ${miadS(s)}` : null] })];
+    ...isListesi("durdu", satirlar, "Satışı aniden duran ürün görünmüyor.", { ek: (s) => [s.miad ? `miad ${miadS(s)}` : null, s.oneri !== "sat" ? edilmezDugme(s.urun) : null] })];
+}
+
+function takasCiz(satirlar) {
+  const sutunlar = [S.urun, S.barkod,
+    { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad || "" },
+    S.tutar("Bağlı para"),
+    { ad: "Aylık maliyet", sayisal: true, hucre: (s) => para(s.aylik), csv: (s) => Math.round(s.aylik) },
+    S.gerekce];
+  return [panelUst(`İade edilemeyen ve ${durum.model.ayar.hareketsizOzetAy} aydır satılmayan ürünler: ortak alımdan gelenler ya da deponun geri almadıkları. Ürünün gittiği bir eczaneyle takaslayın.`,
+      satirlar, "bağlı para", "takasa-cikar", sutunlar),
+    ...isListesi("takas", satirlar, "Takasa çıkacak ürün yok. İade et listesinde depoya iade edemeyeceğiniz bir ürün görürseniz “İade edilemiyor, takasa çıkar”a basın; buraya gelir.",
+      { ek: (s) => [s.miad ? `miad ${miadS(s)}` : null, s.urun.sonSatis ? `son satış ${tarihYaz(s.urun.sonSatis)}` : "hiç satılmadı", edilmezDugme(s.urun)] })];
 }
 
 function eritCiz(satirlar) {
@@ -2056,17 +2075,17 @@ function edilmezDugme(u) {
   const isaretli = durum.ayar.iadeEdilmez.includes(u.barkod);
   return h("span", { class: "satir-islem" }, h("button", {
     class: "baglanti edilmez", type: "button",
-    "aria-label": (isaretli ? "Yeniden iade edilebilir say: " : "İade edilemiyor, bir daha gösterme: ") + u.ad,
-    title: isaretli ? "Bu ürünü yeniden iade edilebilir say" : "Bu ürün iade edilemiyor; bir daha listeleme",
+    "aria-label": (isaretli ? "Yeniden iade edilebilir say: " : "İade edilemiyor, takasa çıkar: ") + u.ad,
+    title: isaretli ? "Bu ürünü yeniden iade önerilerine al" : "Depoya iade edilemiyor (ör. ortak alımdan geldi); iade önerme, takas listesine al",
     onclick: () => {
       const l = durum.ayar.iadeEdilmez;
       if (isaretli) l.splice(l.indexOf(u.barkod), 1); else l.push(u.barkod);
       ayarYaz(); ciz();
-      if (!isaretli) bildir(`${u.ad} "iade edilemiyor" diye işaretlendi; iade listesinde görünmeyecek.`, () => {
+      if (!isaretli) bildir(`${u.ad}: iade önerilmeyecek. Uzun süredir satılmıyorsa “Takasa çıkar” listesinde.`, () => {
         const i = durum.ayar.iadeEdilmez.indexOf(u.barkod); if (i >= 0) durum.ayar.iadeEdilmez.splice(i, 1);
       });
     },
-  }, isaretli ? "Yeniden iade edilebilir say" : "İade edilemiyor, bir daha gösterme"));
+  }, isaretli ? "Yeniden iade edilebilir say" : "İade edilemiyor, takasa çıkar"));
 }
 
 function kayitliFiltreler() {
