@@ -430,7 +430,7 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
       urun: u, adet: u.adet, deger: u.deger, aylik: aylikMaliyet(model, u.deger), gun: u.hareketsizGun, oneri, oneriNeden,
       miad: u.partiler[0]?.miad || null, miadAy: u.miadAy, sonrasi: !!u.partiler[0]?.sonrasi,
       gerekce: `Satışı kesilmeden önce ${satisMetni(u.oncekiHiz).replace("satılıyor", "satılıyordu").replace(/^G/, "g")}; ` +
-        `${u.hareketsizGun} gündür hiç satılmadı` +
+        (u.hareketsizGun > 60 ? `${Math.floor(u.hareketsizGun / 30.4375)} aydır (${u.hareketsizGun} gün) hiç satılmadı` : `${u.hareketsizGun} gündür hiç satılmadı`) +
         (u.miadAy !== null ? `. Miada ${u.partiler[0]?.sonrasi ? "en az " : ""}${ayMetni(u.miadAy)} var` : "") +
         `. ${oneriNeden}`,
     });

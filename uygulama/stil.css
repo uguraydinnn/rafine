@@ -1299,3 +1299,24 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
 .bildirim.kapaniyor { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--m-cik) var(--ease), transform var(--m-cik) var(--ease); }
 @media (pointer: coarse) { .is-islem .dugme { min-height: 44px; } }
 @media (max-width: 560px) { .karne-tablo th[scope="row"] { font-weight: 500; } }
+
+/* 84: terim acilir yukari ve tasmaz, Diger gruplar Goster/Gizle */
+.is-etki .terim > summary { font-size: 0.8125rem; color: var(--soluk); }
+.terim[open] > p { top: auto; bottom: calc(100% + 6px); }
+@media (max-width: 720px) { .terim[open] > p { right: auto; left: 0; } }
+.diger-gruplar .yb-goster::before { content: "Göster"; }
+.diger-gruplar[open] .yb-goster::before { content: "Gizle"; }
+.diger-gruplar .yb-ac { display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; }
+
+.manset-dokum { margin: 6px 0 0; font-size: 0.875rem; }
+.manset-dokum > summary { cursor: pointer; opacity: 0.85; }
+.manset-dokum ul { margin: 6px 0 0; padding-left: 18px; opacity: 0.85; }
+.manset-dokum p { margin: 4px 0 0; opacity: 0.7; font-size: 0.8125rem; }
+
+/* 84b: kisa ekranda menu sigsin: Terimler ve Ayarlar yan yana */
+@media (min-width: 981px) and (max-height: 800px) and (pointer: fine) {
+  .kenar-alt { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kenar-alt #veriYukle { grid-column: 1 / -1; }
+  .kenar-alt .ust-dugme { height: 36px; }
+  .yan .sekme { min-height: 26px; padding-top: 2px; padding-bottom: 2px; }
+}

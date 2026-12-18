@@ -50,9 +50,11 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
           hesapla(s);
           sayfalar.push(s);
         }
+        if (!sayfalar.some((s) => s.dosya === d.name)) { alinanlar.delete(imzaD); } // alınamadıysa yeniden denenebilsin
         if (!sayfalar.some((s) => s.dosya === d.name)) hatalar.push(`${d.name}: başlık satırı bulunamadı (barkod, adet gibi sütun adları yok).`);
       } catch (hata) {
         console.error(hata);
+        alinanlar.delete(imzaD);
         kayit.hata = hata.message;
         hatalar.push(`${d.name}: ${/[çğıöşüİ]|Excel|Dosya/.test(hata.message) ? hata.message : "okunamadı. Dosyayı Excel'de açıp .xlsx olarak yeniden kaydedin."}`);
       }
