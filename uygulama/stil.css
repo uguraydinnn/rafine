@@ -1245,3 +1245,9 @@ body:has(.bildirim:not([hidden])) main { padding-bottom: 96px; }
 .yuk-tani p { margin: 0 0 8px; color: var(--ikincil); font-size: 0.9375rem; max-width: 70ch; }
 .yuk-tani-metin { width: 100%; box-sizing: border-box; font-family: var(--sayi-yazi); font-size: 0.8125rem; line-height: 1.5; padding: 12px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey); color: var(--murekkep); white-space: pre; overflow: auto; resize: vertical; }
 .yuk-tani-dugme { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+
+/* 77: depo sorusu */
+.depo-soru p { margin: 0 0 8px; }
+.depo-soru-satir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.depo-soru-satir input { flex: 1 1 220px; min-height: 40px; padding: 0 12px; border: 1px solid var(--alan-cizgi, var(--cizgi)); border-radius: 8px; background: var(--yuzey); color: var(--murekkep); font: inherit; }
+@media (pointer: coarse) { .depo-soru-satir input, .depo-soru-satir .dugme { min-height: 44px; } }

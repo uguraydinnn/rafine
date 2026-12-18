@@ -46,6 +46,8 @@ const para = (x) => x.toLocaleString("tr-TR", { style: "currency", currency: "TR
 const sayi = (x) => x.toLocaleString("tr-TR");
 const AYLAR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const miadYaz = (m) => { if (!m) return "bilinmiyor"; const [y, a] = m.split("-"); return `${AYLAR[a - 1]} ${y}`; };
+// Miad raporunda görünmeyen ilaç: miadı raporun son ayından sonradır ("en az" bilgisi).
+const miadS = (s) => (s.miad ? miadYaz(s.miad) + (s.sonrasi ? " ya da sonrası" : "") : "bilinmiyor");
 const bugunIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const kisaTarih = (iso) => { const [y, a, g] = iso.split("-"); return `${Number(g)} ${AYLAR[a - 1]} ${y}`; };
 const tarihYaz = (d) => d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -85,6 +87,7 @@ function ayarDuzelt(ham) {
     nakit: { kasa: "", gunlukPesin: "", ...(ham.nakit || {}), kalemler: Array.isArray(ham.nakit?.kalemler) ? ham.nakit.kalemler : [] },
     iadeEdilmez: Array.isArray(ham.iadeEdilmez) ? ham.iadeEdilmez.map(String) : [],
     esik, depoKurali,
+    varsayilanDepo: typeof ham.varsayilanDepo === "string" ? ham.varsayilanDepo.trim().slice(0, 60) : "",
     eslesme: ham.eslesme && typeof ham.eslesme === "object" ? ham.eslesme : {},
   };
 }
@@ -102,8 +105,28 @@ function gorunumModeli() {
   return v;
 }
 
+// Dosyalarda depo yoksa eczacının girdiği depo, deposu bilinmeyen her ürüne yazılır (yalnız kendi verisinde).
 function modeliKur() {
-  durum.model = modelKur(durum.eczane, durum.katalog, { ...VARSAYILAN_AYAR, ...durum.ayar.esik });
+  const vd = durum.parcalar ? durum.ayar.varsayilanDepo : "";
+  const eczane = vd ? { ...durum.eczane, varsayilanDepo: vd, stok: durum.eczane.stok.map((s) => (s.depo ? s : { ...s, depo: vd })) } : durum.eczane;
+  durum.model = modelKur(eczane, durum.katalog, { ...VARSAYILAN_AYAR, ...durum.ayar.esik });
+}
+const DEPO_ONERI = ["Alliance Healthcare", "Selçuk Ecza Deposu"];
+const depoOneriListesi = () => h("datalist", { id: "depoOneri" }, [...new Set([...DEPO_ONERI, ...(durum.model?.depolar || [])])].map((d) => h("option", { value: d })));
+// Depo bilgisi olmayan kendi verisinde, depoya göre çalışan listelerin başında tek satırlık soru.
+function depoSorusu() {
+  if (!durum.parcalar || durum.ayar.varsayilanDepo || durum.model.depolar.length) return null;
+  const giris = h("input", { type: "text", list: "depoOneri", maxlength: "60", placeholder: "ör. Alliance Healthcare", "aria-label": "Depo adı" });
+  const kaydet = (e) => {
+    e.preventDefault();
+    const ad = giris.value.trim();
+    if (!ad) { giris.focus(); return; }
+    durum.ayar.varsayilanDepo = ad; ayarYaz(); veriyiGoster();
+    bildir(`Deposu bilinmeyen ürünler “${ad}” sayıldı. Başka depodan aldıklarınız için Ayarlar'dan değiştirebilirsiniz.`);
+  };
+  return h("form", { class: "uyari depo-soru", onsubmit: kaydet },
+    h("p", {}, h("strong", {}, "Dosyalarınızda depo bilgisi yok. "), "Ürünleri çoğunlukla hangi depodan alıyorsunuz? Sipariş ve iadeler o depoya göre gruplanır, depo iade kuralı uygulanır."),
+    h("div", { class: "depo-soru-satir" }, giris, depoOneriListesi(), h("button", { class: "dugme", type: "submit" }, "Kaydet")));
 }
 
 // Aynı araç iki sekmede açıksa kayıtlar birbirini ezmesin: yalnız değişen kayıt yazılır,
@@ -173,7 +196,7 @@ function veriyiGoster() {
   }
   if (durum.parcalar) {
     const adlar = { stok: "Stok", satis: "Satışlar", alis: "Alışlar", hareket: "Hareketler", siparis: "Siparişler", miad: "Miad listesi" };
-    const uyarilar = eksikler(durum.parcalar, durum.eczane);
+    const uyarilar = eksikler(durum.parcalar, { ...durum.eczane, varsayilanDepo: durum.ayar.varsayilanDepo });
     // Stok dosyası bir günden eskiyse öneriler o günün stoğuna dayanır: açıkça söylenir.
     const stokTarihi = durum.parcalar.stok?.tarih;
     const gecen = stokTarihi ? Math.round((new Date(bugunIso()) - new Date(stokTarihi)) / 86400000) : 0;
@@ -603,6 +626,7 @@ function cizIc() {
   durum.kararlar = Object.fromEntries(kararGruplari(l).map((g) => [g.kod, g]));
   gecmisYaz(l.tum || l);
   const parcalar = cizici(durum.sekme === "nakit" || durum.sekme === "karne" ? (l.tum || l) : durum.sekme === "bugun" ? l : l[durum.sekme]);
+  if (["siparis", "iade", "durdu", "sure"].includes(durum.sekme)) { const soru = depoSorusu(); if (soru) parcalar.splice(1, 0, soru); }
   if (NOT_ETIKETLERI.includes(durum.sekme)) parcalar.splice(1, 0, etiketNotlari(durum.sekme));
   // Not, Excel ve yazdır simgeleri arama kutusunun sağına alınır: tek satır, başlık sade kalır.
   const araIdx = parcalar.findIndex((p) => p && p.classList && p.classList.contains("ust-ara"));
@@ -679,7 +703,7 @@ function kararGruplari(l) {
       karar: (s) => ({ eylem: "İade et", ton: "yap", miktar: adet(s.adet), neden: `${s.gerekce}; ${ay(s.deger)}`, etki: para(s.deger), etiket: "geri döner" }) },
     { kod: "erit", baslik: "Önce sat", ozet: "miadda yanacak", satirlar: l.erit,
       karar: (s) => ({ eylem: "Önce sat", ton: "yap", miktar: adet(s.adet),
-        sure: s.miad ? { metin: `miad ${miadYaz(s.miad)}`, ton: s.miadAy < 3 ? "kritik" : "dikkat" } : null,
+        sure: s.miad ? { metin: `miad ${miadS(s)}`, ton: s.miadAy < 3 ? "kritik" : "dikkat" } : null,
         neden: s.gerekce, etki: para(s.deger), etiket: "miadda yanacak" }) },
     { kod: "fazla", baslik: "Fazla stok", ozet: "fazladan bağlı", satirlar: l.fazla,
       karar: (s) => ({ eylem: "Yeni sipariş verme", ton: "yapma", miktar: "", neden: `${String(s.gerekce).replace(/\.\s*$/, "")}. Fazlası ayda ${para(s.aylik)} bekleme maliyeti`, etki: para(s.deger), etiket: "fazladan bağlı" }) },
@@ -1627,7 +1651,7 @@ function sureCiz(satirlar) {
     { ad: "Son gün", hucre: (s) => [`${gunYaz(s.sonGun)} `, h("span", { class: "rozet " + (s.gun <= 7 ? "kritik" : "dikkat") },
         s.gun < 0 ? "geçti" : s.gun === 0 ? "bugün" : `${sayi(s.gun)} gün`)], csv: (s) => s.gun },
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
-    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy), csv: (s) => s.miad },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad },
     S.tutar("Tutar"),
     S.gerekce];
   return [panelUst(`${a.sureUyariGun} gün içinde iade süresi kapanacak ya da miadı dolacak partiler; en yakın tarih üstte. İade süresi depo kuralından (Ayarlar) hesaplanır.`,
@@ -1635,7 +1659,7 @@ function sureCiz(satirlar) {
     satirlar.some((x) => x.tur === "iade" && x.gerekce.startsWith("Depolar")) ? h("p", { class: "bilgi kural-yok" },
       "Bazı depolar için iade kuralı girilmedi; o ürünlerde iade süresi genel kabule göre hesaplandı. ",
       h("button", { class: "baglanti", type: "button", onclick: () => document.getElementById("ayarAc").click() }, "Depo iade kuralı ekle")) : null,
-    ...isListesi("sure", satirlar, `Önümüzdeki ${a.sureUyariGun} gün içinde süresi dolacak parti yok.`, { ek: (s) => [`miad ${miadYaz(s.miad)}`] })];
+    ...isListesi("sure", satirlar, `Önümüzdeki ${a.sureUyariGun} gün içinde süresi dolacak parti yok.`, { ek: (s) => [`miad ${miadS(s)}`] })];
 }
 
 function durduCiz(satirlar) {
@@ -1643,19 +1667,19 @@ function durduCiz(satirlar) {
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
     { ad: "Öneri", hucre: (s) => (s.oneri === "iade" ? "İade et" : "Önce sat"), csv: (s) => (s.oneri === "iade" ? "İade et" : "Önce sat") },
     { ad: "Kaç gündür", sayisal: true, hucre: (s) => `${sayi(s.gun)} gün`, csv: (s) => s.gun },
-    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy), csv: (s) => s.miad || "" },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad || "" },
     S.tutar("Bağlı para"),
     { ad: "Aylık maliyet", sayisal: true, hucre: (s) => para(s.aylik), csv: (s) => Math.round(s.aylik) },
     S.gerekce];
   return [panelUst(`Düzenli satılırken ${durum.model.ayar.durmaGun} gündür hiç satılmayan ürünler; hekim gitmiş ya da muadile dönülmüş olabilir. Her ürün için tek öneri var: depo geri alıyorsa iade edin, almıyorsa öne alıp satın.`,
     satirlar, "bağlı para", "satisi-durdu", sutunlar),
-    ...isListesi("durdu", satirlar, "Satışı aniden duran ürün görünmüyor.", { ek: (s) => [s.miad ? `miad ${miadYaz(s.miad)}` : null] })];
+    ...isListesi("durdu", satirlar, "Satışı aniden duran ürün görünmüyor.", { ek: (s) => [s.miad ? `miad ${miadS(s)}` : null] })];
 }
 
 function eritCiz(satirlar) {
   const sutunlar = [S.urun, S.barkod,
     { ad: "Elde kalacak", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
-    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy), csv: (s) => s.miad },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad },
     S.tutar("Yanacak para"), S.gerekce];
   return [panelUst("Bu satış hızıyla miadından önce bitmeyecek ürünler (iade edilebilenler hariç). Tezgâhta öne alın ya da muadili yerine verin.",
     satirlar, "miadda yanacak", "once-sat", sutunlar),
@@ -1691,7 +1715,7 @@ function kStokCiz(satirlar) {
     S.urun, S.barkod,
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
     { ad: "Birim maliyet", sayisal: true, hucre: (s) => para(s.urun.maliyet), csv: (s) => s.urun.maliyet },
-    { ad: "En yakın miad", hucre: (s) => miadYaz(s.urun.partiler[0]?.miad), csv: (s) => s.urun.partiler[0]?.miad || "" },
+    { ad: "En yakın miad", hucre: (s) => miadS(s.urun.partiler[0] || {}), csv: (s) => s.urun.partiler[0]?.miad || "" },
     { ad: "Sınıf", hucre: (s) => (s.urun.sinif ? `${s.urun.sinif} · ${{ A: "cirosu yüksek", B: "cirosu orta", C: "cirosu düşük" }[s.urun.sinif]}` : ""), csv: (s) => s.urun.sinif || "" },
     S.tutar("Stok değeri"),
     { ad: "Durum", hucre: (s) => h("div", { class: "gerekce" }, s.gerekce), csv: (s) => s.gerekce },
@@ -1707,7 +1731,7 @@ function kHareketsizCiz(satirlar) {
     S.urun, S.barkod,
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
     { ad: "Son satış", hucre: (s) => (s.urun.sonSatis ? tarihYaz(s.urun.sonSatis) : "yok"), csv: (s) => (s.urun.sonSatis ? s.urun.sonSatis.toISOString().slice(0, 10) : "") },
-    { ad: "En yakın miad", hucre: (s) => miadYaz(s.urun.partiler[0]?.miad), csv: (s) => s.urun.partiler[0]?.miad || "" },
+    { ad: "En yakın miad", hucre: (s) => miadS(s.urun.partiler[0] || {}), csv: (s) => s.urun.partiler[0]?.miad || "" },
     S.tutar("Bağlı para"),
     S.gerekce,
   ];
@@ -1722,7 +1746,7 @@ function kMiadCiz(satirlar) {
   const sutunlar = [
     S.urun, S.barkod,
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
-    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy), csv: (s) => s.miad },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad },
     S.tutar("Tutar"),
     S.gerekce,
   ];
@@ -1999,7 +2023,7 @@ function iadeCiz(satirlar) {
   const sutunlar = [
     S.urun, S.barkod,
     { ad: "Adet", sayisal: true, hucre: (s) => sayi(s.adet), csv: (s) => s.adet },
-    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy), csv: (s) => s.miad || "" },
+    { ad: "Miad", hucre: (s) => miadRozet(s.miad, s.miadAy, s.sonrasi ? " ya da sonrası" : ""), csv: (s) => s.miad || "" },
     { ad: "Son satış", hucre: (s) => (s.urun.sonSatis ? tarihYaz(s.urun.sonSatis) : "yok"), csv: (s) => (s.urun.sonSatis ? s.urun.sonSatis.toISOString().slice(0, 10) : "") },
     { ad: "Depo", csv: (s) => s.urun.depo, yalnizCsv: true },
     S.tutar("Bağlı para"),
@@ -2011,7 +2035,7 @@ function iadeCiz(satirlar) {
       satirlar, "geri döner", "iade-listesi", sutunlar),
     filtreOzet, filtre,
     kuralNotu(satirlar.kuralDisi),
-    ...isListesi("iade", satirlar, "Bu filtreye uyan stok yok. Süreleri gevşetmeyi deneyin.", { ek: (s) => [s.miad ? `miad ${miadYaz(s.miad)}` : "miad bilinmiyor", s.urun.sonSatis ? `son satış ${tarihYaz(s.urun.sonSatis)}` : "hiç satılmadı", edilmezDugme(s.urun)] }),
+    ...isListesi("iade", satirlar, "Bu filtreye uyan stok yok. Süreleri gevşetmeyi deneyin.", { ek: (s) => [s.miad ? `miad ${miadS(s)}` : "miad bilinmiyor", s.urun.sonSatis ? `son satış ${tarihYaz(s.urun.sonSatis)}` : "hiç satılmadı", edilmezDugme(s.urun)] }),
   ].filter(Boolean);
 }
 
@@ -2166,7 +2190,7 @@ function araCiz() {
           : h("span", { class: "rozet yok" }, "yok"), " ",
         (acikIs.get(String(r.urun.barkod)) || []).map((x) => h("button", { class: "baglanti is-bag", type: "button", title: `“${SEKME_ADI[x.kod]}” listesini aç`, onclick: () => sec(x.kod) },
           [x.k.eylem, x.k.miktar].filter(Boolean).join(" · "), simge("ileri")))] },
-      { ad: "Miad", hucre: (r) => [...new Set(r.urun.partiler.map((p) => (p.miad ? miadYaz(p.miad) : "miadsız")))].join(", ") },
+      { ad: "Miad", hucre: (r) => [...new Set(r.urun.partiler.map((p) => (p.miad ? miadS(p) : "miadsız")))].join(", ") },
       { ad: "Rafta muadili ya da aynı etken madde", genis: true, hucre: (r) => {
         const m = r.urun.muadiller.filter((d) => d.adet > 0 && d.barkod !== r.urun.barkod).sort((x, y) => y.adet - x.adet);
         const b = (r.urun.benzerler || []).filter((d) => d.adet > 0).sort((x, y) => y.adet - x.adet);
@@ -2325,9 +2349,10 @@ function ayarCiz() {
       if (k.startsWith("depo:")) { if (v !== "") depoKurali[k.slice(5)] = Number(v); }
       else if (v !== "" && (Number(v) > 0 || SIFIR_OLUR.includes(k)) && Number(v) !== VARSAYILAN_AYAR[k]) esik[k] = Number(v);
     }
-    durum.ayar = ayarDuzelt({ ...durum.ayar, esik, depoKurali });
+    const vd = String(new FormData(form).get("varsayilanDepo") || "").trim();
+    durum.ayar = ayarDuzelt({ ...durum.ayar, esik, depoKurali, varsayilanDepo: vd });
     durum.ayarKirli = false;
-    ayarYaz(); modeliKur(); ekranKapat(); bildir("Ayarlar kaydedildi." + (donen ? ` Boş ya da sıfır bırakıldığı için varsayılan değerine dönen: ${donenAdlar.join("; ")}.` : ""), null, "", donen > 0);
+    ayarYaz(); ekranKapat(); veriyiGoster(); bildir("Ayarlar kaydedildi." + (donen ? ` Boş ya da sıfır bırakıldığı için varsayılan değerine dönen: ${donenAdlar.join("; ")}.` : ""), null, "", donen > 0);
   }, oninput: () => { durum.ayarKirli = true; document.getElementById("ayarKirliNot").hidden = false; } },
     h("div", { class: "panel-ust" }, h("div", {}, h("h2", { role: "heading", "aria-level": "1" }, "Ayarlar"),
       h("p", {}, "Önerilerin hangi eşiklerle çıkarılacağını ve depoların iade kurallarını buradan değiştirirsiniz. Kaydedince bütün listeler yeniden hesaplanır.")),
@@ -2336,6 +2361,11 @@ function ayarCiz() {
     h("details", { class: "ayar-ileri", open: ESIK_ALANLARI.some((g) => !SIK_AYAR.includes(g[0]) && g[1].some(([alan]) => alan in durum.ayar.esik)) },
       h("summary", {}, "Daha seyrek değişen ayarlar"),
       ESIK_ALANLARI.filter((g) => !SIK_AYAR.includes(g[0])).map(ayarGrubu)),
+    h("fieldset", {}, h("legend", {}, "Depo"),
+      h("label", { class: "ayar-satir" }, h("span", {}, "Dosyada depo yazmayan ürünler hangi depodan alınıyor"), " ",
+        h("span", { class: "ayar-giris" }, h("input", { type: "text", name: "varsayilanDepo", list: "depoOneri", maxlength: "60", value: durum.ayar.varsayilanDepo || "", placeholder: "ör. Alliance Healthcare" }))),
+      depoOneriListesi(),
+      h("p", { class: "ayar-not" }, "Boş bırakılırsa bu ürünler “deposu belli değil” sayılır. Dosyanızda depo sütunu varsa o geçerlidir.")),
     h("fieldset", {}, h("legend", {}, "Depo iade kuralları"),
       h("p", { class: "ayar-not" }, "Depo, miada en az kaç ay kalan ürünü iade alıyor? Boş bırakılan depoda kural uygulanmaz."),
       durum.model.depolar.length

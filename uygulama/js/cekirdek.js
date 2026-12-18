@@ -28,7 +28,7 @@ export const VARSAYILAN_AYAR = {
 export const VARSAYILAN_IADE_FILTRESI = {
   hareketsizAy: 12,        // en az bu kadar aydır satılmamış
   miadEnAz: 12,            // miada kalan ay, alt sınır (boş = sınırsız). Depolar çoğunlukla miadı 1 yıldan uzun olanı geri alır (eczacı, 18 Ara 2026).
-  miadEnCok: 18,           // miada kalan ay, üst sınır (boş = sınırsız): iade hakkı önümüzdeki 6 ayda bitecek olanlar
+  miadEnCok: "",           // miada kalan ay, üst sınır (boş = sınırsız). Miadı uzak ve satılmayan ilaç da iade edilebilir; aciliyet "Süresi yaklaşan"da
   tur: "hepsi",            // hepsi | ilac | ilacDisi
   sogukHaric: true,        // soğuk zincir ürünlerini listeleme
   edilmezHaric: true,      // "iade edilmez" işaretlenenleri listeleme
@@ -151,7 +151,7 @@ export function modelKur(eczane, katalog, ayar = VARSAYILAN_AYAR) {
     const k = katalog.bul(s.barkod);
     const h = hareket.get(s.barkod) || { sonSatis: null, satisPencere: 0, satisToplam: 0 };
     const partiler = (s.partiler || [])
-      .map((p) => ({ miad: p.miad || null, adet: p.adet, miadAy: p.miad ? ayFarki(bugun, miadSonu(p.miad)) : null }))
+      .map((p) => ({ miad: p.miad || null, adet: p.adet, miadAy: p.miad ? ayFarki(bugun, miadSonu(p.miad)) : null, sonrasi: !!p.sonrasi }))
       .sort((a, b) => (a.miadAy ?? Infinity) - (b.miadAy ?? Infinity)); // miadı bilinmeyen sona
     const adet = partiler.reduce((t, p) => t + p.adet, 0);
     const hiz = h.satisPencere / ayar.hizPenceresiGun;
@@ -424,10 +424,10 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
     const [oneri, oneriNeden] = oner(u);
     satirlar.push({
       urun: u, adet: u.adet, deger: u.deger, aylik: aylikMaliyet(model, u.deger), gun: u.hareketsizGun, oneri, oneriNeden,
-      miad: u.partiler[0]?.miad || null, miadAy: u.miadAy,
+      miad: u.partiler[0]?.miad || null, miadAy: u.miadAy, sonrasi: !!u.partiler[0]?.sonrasi,
       gerekce: `Durmadan önce ${satisMetni(u.oncekiHiz).replace("satılıyor", "satılıyordu").replace(/^G/, "g")}; ` +
         `${u.hareketsizGun} gündür hiç satılmadı` +
-        (u.miadAy !== null ? `. Miada ${ayMetni(u.miadAy)} var` : "") +
+        (u.miadAy !== null ? `. Miada ${u.partiler[0]?.sonrasi ? "en az " : ""}${ayMetni(u.miadAy)} var` : "") +
         `. ${oneriNeden}`,
     });
   }
@@ -470,7 +470,7 @@ export function eritListesi(model, haric = new Set()) {
     if (!kayip) continue;
     const satanMuadil = u.muadiller.filter((d) => d.adet > 0 && d.hiz > u.hiz).sort((x, y) => y.hiz - x.hiz)[0];
     satirlar.push({
-      urun: u, adet: kayip, deger: kayip * u.maliyet, miad: ilk.miad, miadAy: ilk.miadAy,
+      urun: u, adet: kayip, deger: kayip * u.maliyet, miad: ilk.miad, miadAy: ilk.miadAy, sonrasi: ilk.sonrasi,
       gerekce: (ilk.miadAy < 0 ? "Miadı geçmiş parti var" : `En yakın miada ${ayMetni(ilk.miadAy)} var`) +
         (u.hiz > 0 ? `; ${satisMetni(u.hiz).toLowerCase()}, bu hızla ${kayip} adedi elde kalır` : `; satışı yok, ${kayip} adedi elde kalır`) +
         (satanMuadil ? `. Muadili ${kisalt(satanMuadil.ad)} daha çok satılıyor; onun yerine bunu verin` : ""),
@@ -502,7 +502,7 @@ export function sureListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
       kayip += elde;
       const miadTarihi = miadSonu(p.miad);
       const miadGun = Math.round((miadTarihi - model.bugun) / GUN);
-      const ortak = { urun: u, miad: p.miad, miadAy: p.miadAy, elde };
+      const ortak = { urun: u, miad: p.miad, miadAy: p.miadAy, sonrasi: p.sonrasi, elde };
       if (miadGun <= ufuk) {
         satirlar.push({ ...ortak, tur: "miad", gun: miadGun, sonGun: miadTarihi, adet: p.adet, deger: p.adet * u.maliyet,
           gerekce: miadGun < 0 ? "Miadı geçmiş; raftan çekin"
@@ -564,7 +564,7 @@ export function stokListesi(model) {
 export function hareketsizListesi(model) {
   return model.urunler.filter((u) => u.adet > 0 && u.hareketsizAy >= model.ayar.hareketsizOzetAy).map((u) => ({
     urun: u, adet: u.adet, deger: u.deger,
-    gerekce: hareketsizMetni(u) + (u.miadAy !== null ? `, en yakın miada ${ayMetni(u.miadAy)} var` : ""),
+    gerekce: hareketsizMetni(u) + (u.miadAy !== null ? `, en yakın miada ${u.partiler[0]?.sonrasi ? "en az " : ""}${ayMetni(u.miadAy)} var` : ""),
   })).sort((a, b) => b.deger - a.deger);
 }
 
@@ -576,9 +576,9 @@ export function miadListesi(model) {
       if (p.miadAy === null || p.miadAy > model.ayar.miadOzetAy) continue;
       const satilacak = u.hiz * Math.max(0, p.miadAy) * 30.4375;
       satirlar.push({
-        urun: u, miad: p.miad, miadAy: p.miadAy, adet: p.adet, deger: p.adet * u.maliyet,
+        urun: u, miad: p.miad, miadAy: p.miadAy, sonrasi: p.sonrasi, adet: p.adet, deger: p.adet * u.maliyet,
         gerekce: p.miadAy < 0 ? "miadı geçmiş"
-          : `miada ${ayMetni(p.miadAy)} var; ` + (u.hiz <= 0 ? "satışı yok, elde kalır"
+          : `miada ${p.sonrasi ? "en az " : ""}${ayMetni(p.miadAy)} var; ` + (u.hiz <= 0 ? "satışı yok, elde kalır"
             : satilacak >= p.adet ? "bu hızla miaddan önce satılır"
             : `bu hızla yaklaşık ${Math.ceil(p.adet - satilacak)} adedi elde kalır`),
       });
@@ -613,8 +613,8 @@ export function iadeListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
         continue;
       }
       satirlar.push({
-        urun: u, miad: p.miad, miadAy: p.miadAy, adet: p.adet, deger: p.adet * u.maliyet,
-        gerekce: `${hareketsizMetni(u)}, ${bilinen ? `miada ${ayMetni(p.miadAy)} var` : "miad bilgisi yok"}`,
+        urun: u, miad: p.miad, miadAy: p.miadAy, sonrasi: p.sonrasi, adet: p.adet, deger: p.adet * u.maliyet,
+        gerekce: `${hareketsizMetni(u)}, ${bilinen ? `miada ${p.sonrasi ? "en az " : ""}${ayMetni(p.miadAy)} var` : "miad bilgisi yok"}`,
       });
     }
   }

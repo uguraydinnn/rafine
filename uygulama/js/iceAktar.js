@@ -274,8 +274,10 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
 
   // Miad listesi: stok listesinde miad yoksa buradan tamamlanır. Barkodla, yoksa ürün adıyla eşleşir;
   // aynı adı taşıyan birden çok stok ürünü varsa eşleştirilmez (yanlış ürüne miad yazmamak için).
-  const miadOzet = { toplam: 0, eslesen: 0, bulunamayan: 0, belirsiz: 0 };
+  const miadOzet = { toplam: 0, eslesen: 0, bulunamayan: 0, belirsiz: 0, sonrasi: 0, kapsamSon: null };
   if (parcalar.miad?.kayitlar.length) {
+    // Raporun kapsadığı son ay: raporda görünmeyen ilacın miadı bundan sonradır (aşağıda).
+    miadOzet.kapsamSon = parcalar.miad.kayitlar.reduce((m, k) => ((k.miadUzak || k.miad) > m ? k.miadUzak || k.miad : m), "");
     const adaGore = new Map();
     for (const k of parcalar.stok?.kayitlar || []) {
       const a = sade(k.ad || "").replace(/\s+/g, " ").trim();
@@ -293,6 +295,7 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
       }
       if (!u) { miadOzet.bulunamayan++; continue; }
       miadOzet.eslesen++;
+      u.miadEslesti = true;
       if (u.partiler.some((p) => p.miad)) continue; // stok dosyası miadı zaten veriyorsa o geçerlidir
       // Rapor yalnız en yakın ve en uzak tarihi verir; kaç kutunun hangi tarihte olduğu bilinmediği için
       // miadı bilinen adet temkinli davranılıp en yakın tarihe yazılır, kalanı miadsız kalır.
@@ -329,11 +332,18 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
   const stok = [...urun.values()].map((u) => {
     const k = katalog.bul(u.barkod);
     const maliyet = u.mAdet ? u.mTop / u.mAdet : sonAlis.get(u.barkod)?.maliyet ?? 0;
+    const ilac = !!k || /^(pasif )?ilac$|^serum/.test(sade(u.tip || ""));
+    // Miad raporu ilaçların miadını belli bir tarihe kadar listeler. Raporda görünmeyen, stokta duran ilacın miadı
+    // o tarihten sonradır: "en az şu tarih" diye işaretlenir. İlaç dışı ürünler raporda hiç yer almadığı için dokunulmaz.
+    if (ilac && miadOzet.kapsamSon && !u.miadEslesti && u.partiler.length && !u.partiler.some((p) => p.miad)) {
+      u.partiler = [{ miad: miadOzet.kapsamSon, adet: u.partiler.reduce((t, p) => t + p.adet, 0), sonrasi: true }];
+      miadOzet.sonrasi++;
+    }
     return {
       barkod: u.barkod,
       ad: adlar.get(u.barkod) || (k ? k.ad : u.barkod),
       // Katalogda varsa ilaçtır; yoksa dosyadaki ürün tipine bakılır ("İLAÇ", "PASİF İLAÇ", "SERUMLAR"; "İLAÇ BERABERİ" ilaç değildir).
-      tur: k || /^(pasif )?ilac$|^serum/.test(sade(u.tip || "")) ? "ilac" : "ilacDisi",
+      tur: ilac ? "ilac" : "ilacDisi",
       sogukZincir: u.sogukZincir, maliyet: Math.round(maliyet * 100) / 100, satis: u.satis || 0, depo: u.depo, partiler: u.partiler,
     };
   });
@@ -362,9 +372,11 @@ export function eksikler(parcalar, eczane) {
       u.push(`Miad listesi: ${tr(mo.eslesen)} ürünün miadı stok listesine işlendi` +
         (mo.bulunamayan ? `; ${mo.bulunamayan} ürün stok listesinde bulunamadı` : "") +
         (mo.belirsiz ? `; ${mo.belirsiz} ürün aynı adı taşıyan birden çok stok satırı olduğu için eşleştirilmedi` : "") +
-        `. Stoktaki ${tr(stokUrun)} ürünün ${tr(Math.max(0, stokUrun - mo.eslesen))} tanesinin miadı listede yok; onlar “miadı bilinmiyor” sayılır.`);
+        `.` + (mo.sonrasi ? ` Raporda görünmeyen ${tr(mo.sonrasi)} ilacın miadı ${["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"][+mo.kapsamSon.slice(5, 7) - 1]} ${mo.kapsamSon.slice(0, 4)} ya da sonrası sayıldı (rapor o tarihe kadarını listeliyor).` : "") +
+        ` Kalan ${tr(Math.max(0, stokUrun - mo.eslesen - mo.sonrasi))} ürünün (çoğu ilaç dışı) miadı bilinmiyor.`);
     }
   } else if (parcalar.stok?.kayitlar.length && !parcalar.stok.kayitlar.some((k) => k.miad)) u.push("Stok listesinde miad yok: süresi yaklaşan ve iade önerileri eksik kalır. Yazılımınızın miad raporunu da yükleyebilirsiniz.");
+  if (parcalar.stok?.kayitlar.length && !parcalar.stok.kayitlar.some((k) => k.depo) && !eczane.varsayilanDepo) u.push("Dosyalarda depo bilgisi yok: sipariş ve iadeler depoya göre ayrılamıyor. Ürünleri çoğunlukla aldığınız depoyu Ayarlar'dan girin.");
   if (!parcalar.siparis?.kayitlar.length) u.push("Sipariş verisi yok: “Raf bekliyor” listesi boş kalır.");
   return u;
 }
