@@ -51,7 +51,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
           sayfalar.push(s);
         }
         if (!sayfalar.some((s) => s.dosya === d.name)) { alinanlar.delete(imzaD); } // alınamadıysa yeniden denenebilsin
-        if (!sayfalar.some((s) => s.dosya === d.name)) hatalar.push(`${d.name}: başlık satırı bulunamadı (barkod, adet gibi sütun adları yok).`);
+        if (!sayfalar.some((s) => s.dosya === d.name)) hatalar.push(`${d.name}: başlık satırı bulunamadı (barkod, adet gibi sütun adları yok). Dosyanın ilk satırlarından birinde sütun adları olmalı: eczane programınızdan raporu sütun başlıklarıyla birlikte dışa aktarıp yeniden yükleyin.`);
       } catch (hata) {
         console.error(hata);
         alinanlar.delete(imzaD);

@@ -745,7 +745,7 @@ main.tam-sayfa .alt-bilgi { max-width: 880px; margin: 0 auto; }
 .karsilama .is-kart { background: var(--yuzey); box-shadow: var(--kart-golge); }
 .karsilama .is-kart.bitti { background: var(--iyi-zemin); }
 .bugun-kural, .bugun-diger { margin: 0 0 16px; padding: 16px 20px; background: var(--yuzey); border: 1px solid var(--kart-kenar); border-radius: var(--yaricap-kart); }
-.bugun-kural h3, .bugun-diger h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; }
+.bugun-kural h2, .bugun-kural h3, .bugun-diger h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; }
 .kural-not { margin: -4px 0 8px; color: var(--soluk); font-size: 0.875rem; }
 .bugun-kural ul { list-style: none; margin: 0; padding: 0; }
 .bugun-kural li + li { border-top: 1px solid var(--ince-cizgi); }
@@ -1340,3 +1340,81 @@ a.ust-dugme[aria-current="page"] { background: var(--secili); }
 .kare-kutu[open] .yb-goster::before { content: "Gizle"; }
 .kare-kutu[open] > summary .yb-ac svg { transform: rotate(180deg); }
 .kare-not { margin: 8px 8px; color: var(--ikincil); font-size: 0.875rem; max-width: 68ch; }
+
+/* 87: dort kutu duzeltmeleri */
+.manset .baglanti { color: inherit; font-weight: 600; }
+.manset-toplam { margin: 6px 0 0; font-size: 1rem; opacity: 0.85; }
+.manset-toplam strong { font-family: var(--sayi-yazi); }
+summary > .ozet-h { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; margin: 0; font: inherit; }
+.kare-kutu .ozet-h .yb-ad { font-weight: 600; }
+.kare-kutu .ozet-h .yb-tutar { color: var(--ikincil); font-size: 0.875rem; }
+.kare-bas h2:focus { outline: none; }
+.kare-bas h2:focus-visible { outline: 2px solid var(--sise-orta); outline-offset: 4px; border-radius: 4px; }
+.manset :focus-visible { outline-color: currentColor; }
+.kare-bos { margin: 0 8px 8px; padding: 14px 16px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--kart-kenar); color: var(--ikincil); }
+.kare-atla { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.kare-git { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 6px; border-radius: 10px; border: 1px solid rgb(255 255 255 / 0.18); background: transparent; color: inherit; font: inherit; font-size: 0.875rem; cursor: pointer; }
+.kare-git b { font-family: var(--sayi-yazi); font-weight: 600; }
+.kare-git:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); }
+.kare-git:disabled { opacity: 0.45; cursor: default; }
+.kare-git .kare-no { width: 22px; height: 22px; background: rgb(255 255 255 / 0.14); color: inherit; }
+.kare-bas, .kare-kutu { scroll-margin-top: 16px; }
+.demet-bas p .demet-liste { margin-left: 10px; }
+@media (pointer: coarse) { .kare-git { min-height: 44px; } }
+.kare-kutu .ozet-h .yb-ad { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 8px; }
+.manset-hedef .baglanti { display: inline; padding: 0; }
+@media (max-width: 560px) {
+  summary > .ozet-h { flex-wrap: wrap; gap: 4px 12px; }
+  summary > .ozet-h .yb-tutar { order: 3; width: 100%; }
+  .kare-kutu summary > .ozet-h .yb-tutar { padding-left: 34px; }
+  .kare-kutu > summary { padding: 10px 14px; }
+  .kare-atla { gap: 6px; }
+  .kare-git { flex: 1 1 calc(50% - 6px); }
+}
+
+/* 88: bolum basliklari dugmeli, manset sade */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kare-kutu .ozet-h { margin: 0; font-size: 1rem; font-weight: 600; display: block; }
+.kare-ac { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--kart-kenar); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.kare-ac:hover { border-color: var(--ikincil); }
+.kare-ac .yb-ad { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.kare-ac .yb-ac { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; font-weight: 400; color: var(--ikincil); }
+.kare-kutu.acik .kare-ac .yb-ac svg { transform: rotate(180deg); }
+.kare-tutar { margin-top: -4px; }
+.nedir { font-size: 0.875rem; padding: 0; }
+.not-baslik { margin: 0 0 8px; font-size: 1rem; font-weight: 600; }
+.kare-git { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 12px 6px 6px; border-color: color-mix(in srgb, currentColor 45%, transparent); }
+.kare-git-ust { display: inline-flex; align-items: center; gap: 8px; }
+.kare-git-ust b { margin-left: auto; padding-left: 8px; }
+.kare-git-alt { padding-left: 30px; font-size: 0.75rem; opacity: 0.8; }
+.kare-git .manset-cubuk { margin-left: 30px; }
+.kare-atla { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kare-atla .sayac-kurtarilan { grid-column: 1 / -1; margin: 0; }
+.manset-alt-ic { display: none; }
+.grup-no { display: none; }
+.terimler dt:focus { outline: none; }
+.terimler dt:focus-visible { outline: 2px solid var(--sise-orta); outline-offset: 2px; border-radius: 4px; }
+.terimler dt.vurgu { background: var(--secili); border-radius: 6px; transition: background 0.3s; }
+@media (max-width: 1280px) { .kare-atla { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .manset.dokumlu > .manset-alt { display: none; }
+  .manset.dokumlu .manset-alt-ic { display: block; }
+  .grup-no { display: inline-grid; width: 20px; height: 20px; font-size: 0.75rem; margin-right: 6px; vertical-align: 2px; }
+  .kare-ac { flex-wrap: wrap; }
+}
+.kare-git-ust { white-space: nowrap; min-width: 0; }
+.nedir, .kare-not .nedir { display: inline; min-height: 0; padding: 12px 4px; margin: -12px -4px; }
+@media (max-width: 560px) { .kare-git { font-size: 0.8125rem; padding-right: 8px; } .kare-git-alt { padding-left: 0; } .kare-git .manset-cubuk { margin-left: 0; } }
+
+/* 89: bolum dugmeleri esit, kucuk ekran */
+.kare-git { justify-content: flex-start; }
+.kare-git-alt { padding-left: 30px; font-size: 0.75rem; opacity: 0.8; }
+.terim-donus { font-size: 0.875rem; }
+@media (max-width: 560px) {
+  .manset.dokumlu > .manset-toplam { display: none; }
+  .kare-git { min-height: 64px; }
+}
+@media (max-width: 400px) { .kare-git-ust { white-space: normal; } }
+.kare-git { text-align: left; }
+@media (max-width: 560px) { .kare-git-alt { padding-left: 30px; } }
+.manset-cubuk.bos { visibility: hidden; }
