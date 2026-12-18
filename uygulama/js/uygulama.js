@@ -177,9 +177,13 @@ async function baslat() {
   const s = durum.katalog.surum;
   document.getElementById("altBilgi").textContent =
     `Katalogda ${sayi(durum.katalog.urunSayisi)} ilaç var; ilaç dışı ürünler dosyanızdaki adıyla görünür. Katalog TİTCK ve SGK EK-4/A listelerinden, ${/^\d{4}-\d{2}-\d{2}/.test(s.hazirlanma) ? kisaTarih(s.hazirlanma.slice(0, 10)) : s.hazirlanma} tarihinde hazırlandı. ` +
-    "Bekleme maliyeti: stokta duran paranın başka yerde kazandıracağı tutar. Veriler bu bilgisayarda işlenir, dışarı gönderilmez.";
+    "Bekleme maliyeti: stokta duran paranın başka yerde kazandıracağı tutar. Veriler bu bilgisayarda işlenir, dışarı gönderilmez. " +
+    `${SURUM}. Yanlış ya da eksik bir şey görürseniz ekranın fotoğrafını çekip aracı size veren kişiye iletin.`;
   veriyiGoster();
 }
+
+// Deneme sürümü: geri bildirimde hangi sürümün görüldüğü bilinsin. Yayına her çıkışta güncellenir.
+const SURUM = "Deneme sürümü 1 (18 Aralık 2026)";
 
 // Veri değişince (ilk açılış, dosya yükleme, veriyi silme) ekranı baştan kurar.
 function veriyiGoster() {
