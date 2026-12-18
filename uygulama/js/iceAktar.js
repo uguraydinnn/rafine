@@ -290,13 +290,24 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
       let u = k.barkod ? urun.get(k.barkod) : null;
       if (!u && k.ad) {
         const aday = adaGore.get(sade(k.ad).replace(/\s+/g, " ").trim());
-        if (aday && aday.size > 1) { miadOzet.belirsiz++; continue; }
+        if (aday && aday.size > 1) {
+          // Hangi ürüne ait olduğu bilinmiyor; ama raporda geçtikleri için "raporda yok = miadı uzak" da sayılmazlar.
+          miadOzet.belirsiz++;
+          for (const b of aday) { const x = urun.get(b); if (x) x.miadBelirsiz = true; }
+          continue;
+        }
         if (aday) u = urun.get([...aday][0]);
       }
       if (!u) { miadOzet.bulunamayan++; continue; }
-      miadOzet.eslesen++;
+      if (!u.miadEslesti) miadOzet.eslesen++; // ürün sayılır, satır değil
+      if (u.miadListeden) {
+        // Aynı ürün raporda birden çok satırda: en yakın tarih geçerli.
+        if (k.miad < u.partiler[0].miad) u.partiler[0].miad = k.miad;
+        continue;
+      }
       u.miadEslesti = true;
       if (u.partiler.some((p) => p.miad)) continue; // stok dosyası miadı zaten veriyorsa o geçerlidir
+      u.miadListeden = true;
       // Rapor yalnız en yakın ve en uzak tarihi verir; kaç kutunun hangi tarihte olduğu bilinmediği için
       // miadı bilinen adet temkinli davranılıp en yakın tarihe yazılır, kalanı miadsız kalır.
       const toplam = u.partiler.reduce((t, p) => t + p.adet, 0), bilinen = Math.min(k.adet, toplam);
@@ -335,7 +346,7 @@ export function birlestir(parcalar, katalog, bugun, eczaneAdi = "Eczanem") {
     const ilac = !!k || /^(pasif )?ilac$|^serum/.test(sade(u.tip || ""));
     // Miad raporu ilaçların miadını belli bir tarihe kadar listeler. Raporda görünmeyen, stokta duran ilacın miadı
     // o tarihten sonradır: "en az şu tarih" diye işaretlenir. İlaç dışı ürünler raporda hiç yer almadığı için dokunulmaz.
-    if (ilac && miadOzet.kapsamSon && !u.miadEslesti && u.partiler.length && !u.partiler.some((p) => p.miad)) {
+    if (ilac && miadOzet.kapsamSon && !u.miadEslesti && !u.miadBelirsiz && u.partiler.length && !u.partiler.some((p) => p.miad)) {
       u.partiler = [{ miad: miadOzet.kapsamSon, adet: u.partiler.reduce((t, p) => t + p.adet, 0), sonrasi: true }];
       miadOzet.sonrasi++;
     }

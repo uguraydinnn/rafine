@@ -410,7 +410,7 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
     if (iadeEdilmez.has(u.barkod)) return ["takas", "“İade edilemiyor” diye işaretli; ürünün gittiği bir eczaneyle takaslayın"];
     if (u.sogukZincir && filtre.sogukHaric) return ["sat", "Soğuk zincir ürünü, iadesi alınmaz"];
     const kural = sayi(depoKurali[u.depo]), sinir = kural ?? sayi(filtre.miadEnAz);
-    const kimin = kural !== null ? `${u.depo || "Depo"}` : "Genel kabule göre depo";
+    const kimin = kural !== null ? `${u.depo || "Depo"}` : "Varsayılan kurala göre depo";
     if (u.miadAy === null) return ["iade", "Miadı bilinmiyor; kutudan bakıp iade edin"];
     if (sinir !== null && u.miadAy < sinir) return ["sat", `${kimin} miada ${sinir} aydan az kalanı geri almıyor`];
     return ["iade", sinir !== null ? `${kimin} miada ${sinir} ay kalana kadar geri alıyor` : "Miadı uzak, iade edilebilir"];
@@ -510,14 +510,15 @@ export function sureListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
               (u.hiz <= 0 ? "; satışı yok" : elde > 0 ? `; bu hızla ${elde} adedi elde kalır` : "; bu hızla o güne kadar satılır") });
         continue;
       }
-      if (!iadeOlur || sinir === null || !elde) continue;
+      // "Ya da sonrası" miad yalnız alt sınırdır: ondan iade son günü hesaplanmaz (yanlış uyarı olur).
+      if (!iadeOlur || sinir === null || !elde || p.sonrasi) continue;
       const [y, a] = p.miad.split("-").map(Number);
       const son = new Date(Date.UTC(y, a - Math.floor(sinir), 0) - (sinir % 1) * 30.4375 * GUN);
       const gun = Math.round((son - model.bugun) / GUN);
       if (gun < 0 || gun > ufuk) continue;
       satirlar.push({ ...ortak, tur: "iade", gun, sonGun: son, adet: elde, deger: elde * u.maliyet,
         gerekce: `${kural !== null ? (u.depo || "Depo") : "Depolar"} miada en az ${sinir} ay kalan ürünü iade alıyor` +
-          (kural !== null ? "" : " (iade filtresindeki alt sınır)") + `; ${gun === 0 ? "bugün son gün" : `${gun} gün sonra süre doluyor`}. ` +
+          (kural !== null ? "" : " (varsayılan kural)") + `; ${gun === 0 ? "bugün son gün" : `${gun} gün sonra süre doluyor`}. ` +
           (u.hiz <= 0 ? `Satışı yok, ${elde} adedi elde kalır` : `Bu hızla ${elde} adedi miada kadar satılmaz`) });
     }
   }
@@ -615,10 +616,11 @@ export function iadeListesi(model, filtre, iadeEdilmez = new Set(), depoKurali =
     for (const p of u.partiler) {
       // Miadı bilinmeyen partide miad sınırı ve depo kuralı uygulanamaz; parti yine de listelenir.
       const bilinen = p.miadAy !== null;
-      if (bilinen && enAz !== null && p.miadAy < enAz) continue;
+      // "Ya da sonrası" miad bir alt sınırdır: gerçek miad en az bu kadar uzak. Alt sınırla elenmez, üst sınırla elenir.
+      if (bilinen && !p.sonrasi && enAz !== null && p.miadAy < enAz) continue;
       if (bilinen && enCok !== null && p.miadAy > enCok) continue;
       const sinir = sayi(depoKurali[u.depo]);
-      if (bilinen && sinir !== null && p.miadAy < sinir) {
+      if (bilinen && !p.sonrasi && sinir !== null && p.miadAy < sinir) {
         kuralDisi.adet++;
         kuralDisi.deger += p.adet * u.maliyet;
         continue;

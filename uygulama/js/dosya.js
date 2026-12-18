@@ -280,7 +280,7 @@ function xlsOku(tampon) {
       if (hucre) sayfalar.push({ ad: adlar[akis - 1] || "", hucre });
       continue;
     }
-    if (!hucre || n < 6) continue;
+    if (!hucre || (n < 6 && t !== 0x0207)) continue; // 0x0207: kısa formül metni
     const koy = (r, c, v) => hucre.set(r * 16384 + c, v);
     const r = r16(o), c = r16(o + 2);
     if (t === 0x00fd) koy(r, c, sst[r32(o + 6)] ?? "");

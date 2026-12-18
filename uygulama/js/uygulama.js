@@ -116,17 +116,19 @@ const depoOneriListesi = () => h("datalist", { id: "depoOneri" }, [...new Set([.
 // Depo bilgisi olmayan kendi verisinde, depoya göre çalışan listelerin başında tek satırlık soru.
 function depoSorusu() {
   if (!durum.parcalar || durum.ayar.varsayilanDepo || durum.model.depolar.length) return null;
-  const giris = h("input", { type: "text", list: "depoOneri", maxlength: "60", placeholder: "ör. Alliance Healthcare", "aria-label": "Depo adı" });
+  const giris = h("input", { type: "text", id: "depoAdi", list: "depoOneri", maxlength: "60", placeholder: "ör. Alliance Healthcare", "aria-labelledby": "depoSoru",
+    oninput: () => { hata.hidden = true; giris.removeAttribute("aria-invalid"); } });
+  const hata = h("p", { class: "alan-hata", id: "depoHata", role: "alert", hidden: true }, "Depo adını yazın ya da listeden seçin.");
   const kaydet = (e) => {
     e.preventDefault();
     const ad = giris.value.trim();
-    if (!ad) { giris.focus(); return; }
+    if (!ad) { hata.hidden = false; giris.setAttribute("aria-invalid", "true"); giris.setAttribute("aria-describedby", "depoHata"); giris.focus(); return; }
     durum.ayar.varsayilanDepo = ad; ayarYaz(); veriyiGoster();
     bildir(`Deposu bilinmeyen ürünler “${ad}” sayıldı. Başka depodan aldıklarınız için Ayarlar'dan değiştirebilirsiniz.`);
   };
   return h("form", { class: "uyari depo-soru", onsubmit: kaydet },
-    h("p", {}, h("strong", {}, "Dosyalarınızda depo bilgisi yok. "), "Ürünleri çoğunlukla hangi depodan alıyorsunuz? Sipariş ve iadeler o depoya göre gruplanır, depo iade kuralı uygulanır."),
-    h("div", { class: "depo-soru-satir" }, giris, depoOneriListesi(), h("button", { class: "dugme", type: "submit" }, "Kaydet")));
+    h("p", { id: "depoSoru" }, h("strong", {}, "Dosyalarınızda depo bilgisi yok. "), "Ürünleri çoğunlukla hangi depodan alıyorsunuz? Sipariş ve iadeler o depoya göre gruplanır, depo iade kuralı uygulanır."),
+    h("div", { class: "depo-soru-satir" }, giris, depoOneriListesi(), h("button", { class: "dugme", type: "submit" }, "Kaydet")), hata);
 }
 
 // Aynı araç iki sekmede açıksa kayıtlar birbirini ezmesin: yalnız değişen kayıt yazılır,
@@ -474,9 +476,13 @@ window.addEventListener("hashchange", () => {
   if (kod && kod !== durum.sekme && durum.model) { const y = (durum.kaydirma || {})[kod] || 0; sec(kod); window.scrollTo(0, y); document.getElementById(kod === "bugun" ? "karsilama" : "panel").focus({ preventScroll: true }); }
 });
 
+// "Listeye geç": iş kartı varsa ilk işe, yoksa sayfanın içeriğine gider (adres değişmez, sayfa değişmez).
 document.querySelector(".atla").addEventListener("click", (e) => {
+  e.preventDefault();
   const ilk = [...document.querySelectorAll("main .yap")].find((x) => x.offsetParent !== null);
-  if (ilk) { e.preventDefault(); ilk.focus(); }
+  const hedef = ilk || document.getElementById(durum.sekme === "bugun" ? "karsilama" : "panel");
+  hedef.focus({ preventScroll: !!ilk });
+  if (!ilk) hedef.scrollIntoView({ block: "start" });
 });
 
 function sec(kod) {
@@ -669,7 +675,7 @@ const KARAR_SAYISI = 5;
 // Süresi yaklaşan iade kartı: depo kuralı adım başında bir kez yazılır; kartta yalnız bu partiye özgü kısım kalır.
 function iadeSureNedeni(s) {
   const u = s.urun, depoKurali = !s.gerekce.startsWith("Depolar");
-  return (depoKurali ? `${u.depo || "Depo"} kuralına göre ` : "Genel kabule göre ") +
+  return (depoKurali ? `${u.depo || "Depo"} kuralına göre ` : "Varsayılan kurala göre ") +
     (s.gun === 0 ? "iade için bugün son gün. " : `iade süresi ${s.gun} gün sonra doluyor. `) +
     (u.hiz <= 0 ? `Satışı yok, ${s.elde} adet elde kalır.` : `Bu hızla ${s.elde} adet miada kadar satılmaz.`);
 }
@@ -805,7 +811,7 @@ function isListesi(kod, satirlar, bosMetin, secenek = {}) {
   const biten = liste.filter(bittiMi);
   liste = [...liste.filter((s) => !bittiMi(s)), ...biten];
   const depoAdi = (s) => s.urun.depo || s.depo || "";
-  const depoVar = new Set(satirlar.map(depoAdi)).size > 1;
+  const depoVar = kod !== "takas" && new Set(satirlar.map(depoAdi)).size > 1; // takas bir depoyla yapılmaz
   const depoSira = sira === "depo" && depoVar;
   const gosterilen = durum.tumunuGoster || depoSira ? liste : liste.slice(0, SATIR_SINIRI);
   // Depoya göre: her deponun işi kendi başlığı altında, tutarıyla; sipariş ve iade depo depo yapıldığı için.
@@ -1055,7 +1061,7 @@ function demetle(isler) {
     const dm = demetler.get(anahtar);
     dm.kodlar.add(x.g.kod);
     if (dm.kod !== x.g.kod) dm.kod = null;
-    if (dm.etiket !== x.etiket) dm.etiket = "toplam tutar";
+    if (dm.etiket !== x.etiket) dm.etiket = dm.baslik === "İade et" ? "geri döner" : dm.baslik === "Önce sat" ? "bağlı para" : "toplam tutar";
     dm.isler.push(x); dm.tutar += x.s.deger; dm.hedef = (dm.hedef || 0) + (x.hedef ? 1 : 0);
   }
   // Demet sırası: en önemli üç işinin puanı (kalabalık demet sırf kalabalık diye öne geçmesin).
@@ -1663,9 +1669,9 @@ function sureCiz(satirlar) {
   return [panelUst(`${a.sureUyariGun} gün içinde iade süresi kapanacak ya da miadı dolacak partiler; en yakın tarih üstte. İade süresi depo kuralından (Ayarlar) hesaplanır.`,
     satirlar, "süreye bağlı stok", "suresi-yaklasan", sutunlar),
     satirlar.some((x) => x.tur === "iade" && x.gerekce.startsWith("Depolar")) ? h("p", { class: "bilgi kural-yok" },
-      "Bazı depolar için iade kuralı girilmedi; o ürünlerde iade süresi genel kabule göre hesaplandı. ",
+      `Bazı depolar için ayrı kural girilmedi; o ürünlerde iade süresi varsayılan kurala göre (miada en az ${durum.ayar.filtre.miadEnAz || 12} ay) hesaplandı. `,
       h("button", { class: "baglanti", type: "button", onclick: () => document.getElementById("ayarAc").click() }, "Depo iade kuralı ekle")) : null,
-    ...isListesi("sure", satirlar, `Önümüzdeki ${a.sureUyariGun} gün içinde süresi dolacak parti yok.`, { ek: (s) => [`miad ${miadS(s)}`] })];
+    ...isListesi("sure", satirlar, `Önümüzdeki ${a.sureUyariGun} gün içinde süresi dolacak parti yok.`, { ek: (s) => [`miad ${miadS(s)}`, s.tur === "iade" ? edilmezDugme(s.urun) : null] })];
 }
 
 function durduCiz(satirlar) {
@@ -2061,9 +2067,9 @@ function iadeCiz(satirlar) {
 function kuralNotu(kuralDisi) {
   const kurallar = Object.entries(durum.ayar.depoKurali);
   const ayarAc = h("button", { class: "baglanti", type: "button", onclick: ayarlariAc },
-    kurallar.length ? "Kuralları değiştir" : "Depo iade kuralı ekle");
+    kurallar.length ? "Kuralları değiştir" : "Depoya özel kural ekle");
   if (!kurallar.length) {
-    return h("p", { class: "cumle" }, "Depo iade kuralı tanımlı değil. ", ayarAc);
+    return h("p", { class: "cumle" }, `Depoya özel iade kuralı yok; varsayılan kural uygulanıyor (miada en az ${durum.ayar.filtre.miadEnAz || 12} ay kalan iade edilir). `, ayarAc);
   }
   return h("p", { class: "cumle" },
     "Depo kuralları: ", kurallar.map(([d, ay]) => `${d} miada en az ${ay} ay kalanı alır`).join("; "), ". ",
@@ -2081,9 +2087,8 @@ function edilmezDugme(u) {
       const l = durum.ayar.iadeEdilmez;
       if (isaretli) l.splice(l.indexOf(u.barkod), 1); else l.push(u.barkod);
       ayarYaz(); ciz();
-      if (!isaretli) bildir(`${u.ad}: iade önerilmeyecek. Uzun süredir satılmıyorsa “Takasa çıkar” listesinde.`, () => {
-        const i = durum.ayar.iadeEdilmez.indexOf(u.barkod); if (i >= 0) durum.ayar.iadeEdilmez.splice(i, 1);
-      });
+      const geri = () => { const l2 = durum.ayar.iadeEdilmez, i = l2.indexOf(u.barkod); if (isaretli) { if (i < 0) l2.push(u.barkod); } else if (i >= 0) l2.splice(i, 1); };
+      bildir(isaretli ? `${u.ad}: yeniden iade önerilerine alındı.` : `${u.ad}: iade önerilmeyecek. Uzun süredir satılmıyorsa “Takasa çıkar” listesinde.`, geri);
     },
   }, isaretli ? "Yeniden iade edilebilir say" : "İade edilemiyor, takasa çıkar"));
 }
@@ -2349,7 +2354,7 @@ function ayarCiz() {
   const satir = (alan, etiket, birim, v, enAz = 1) => h("label", { class: "ayar-satir" },
     h("span", {}, etiket), " ",
     h("span", { class: "ayar-giris" },
-      h("input", { type: "number", min: String(SIFIR_OLUR.includes(alan) ? 0 : enAz), max: { "₺": "10000000", ay: "60", "%": "200", "iş": "100", adet: "10000" }[birim] || "720", step: "1", inputmode: "numeric", name: alan, value: v ?? "", placeholder: alan in VARSAYILAN_AYAR ? String(VARSAYILAN_AYAR[alan]) : "yok", title: alan in VARSAYILAN_AYAR ? `Boş bırakılırsa ${VARSAYILAN_AYAR[alan]} kullanılır` : null }), birim,
+      h("input", { type: "number", min: String(SIFIR_OLUR.includes(alan) ? 0 : enAz), max: { "₺": "10000000", ay: "60", "%": "200", "iş": "100", adet: "10000" }[birim] || "720", step: "1", inputmode: "numeric", name: alan, value: v ?? "", placeholder: alan in VARSAYILAN_AYAR ? String(VARSAYILAN_AYAR[alan]) : alan.startsWith("depo:") ? String(durum.ayar.filtre.miadEnAz || 12) : "yok", title: alan in VARSAYILAN_AYAR ? `Boş bırakılırsa ${VARSAYILAN_AYAR[alan]} kullanılır` : alan.startsWith("depo:") ? `Boş bırakılırsa varsayılan kural: ${durum.ayar.filtre.miadEnAz || 12} ay` : null }), birim,
       alan in VARSAYILAN_AYAR && v !== undefined && Number(v) !== VARSAYILAN_AYAR[alan] ? h("span", { class: "ayar-degisti" }, `değiştirildi (varsayılan ${VARSAYILAN_AYAR[alan]})`) : null));
   const SIK_AYAR = ["Sipariş", "Bugün sayfası"];
   // Her grubun altında ayarların şu anki sonucu: rakamı değiştirmeden önce neyi etkilediği görülsün.
@@ -2386,7 +2391,7 @@ function ayarCiz() {
       depoOneriListesi(),
       h("p", { class: "ayar-not" }, "Boş bırakılırsa bu ürünler “deposu belli değil” sayılır. Dosyanızda depo sütunu varsa o geçerlidir.")),
     h("fieldset", {}, h("legend", {}, "Depo iade kuralları"),
-      h("p", { class: "ayar-not" }, "Depo, miada en az kaç ay kalan ürünü iade alıyor? Boş bırakılan depoda kural uygulanmaz."),
+      h("p", { class: "ayar-not" }, `Depo, miada en az kaç ay kalan ürünü iade alıyor? Boş bırakılan depoda varsayılan kural geçerlidir: miada en az ${durum.ayar.filtre.miadEnAz || 12} ay kalan ürün iade edilir. Varsayılanı İade et sayfasındaki filtreden değiştirebilirsiniz.`),
       durum.model.depolar.length
         ? durum.model.depolar.map((d) => satir("depo:" + d, d, "ay", durum.ayar.depoKurali[d], 0))
         : h("p", { class: "ayar-not" }, "Veride depo bilgisi yok.")),
@@ -2596,7 +2601,8 @@ function tarihGelistir(inp) {
         onclick: (e) => { e.preventDefault(); sec(iso); } }, String(g)));
     }
     const ayDegis = (n) => (e) => { e.preventDefault(); const d = new Date(Date.UTC(y, a + n, 1)); const son = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-      odakGun = isoYaz(d.getUTCFullYear(), d.getUTCMonth(), Math.min(isoOku(odakGun).g, son)); ciz(); };
+      odakGun = isoYaz(d.getUTCFullYear(), d.getUTCMonth(), Math.min(isoOku(odakGun).g, son)); ciz();
+      kutu.querySelector(n < 0 ? ".tg-ok:not(.sonraki)" : ".tg-ok.sonraki")?.focus(); };
     kutu.replaceChildren(
       h("div", { class: "tg-ust" },
         h("button", { type: "button", class: "tg-ok", "aria-label": "Önceki ay", onclick: ayDegis(-1) }, simge("ok")),

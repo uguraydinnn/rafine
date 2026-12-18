@@ -168,7 +168,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
     ondragleave: () => alan.classList.remove("ustunde"),
     ondrop: (e) => { e.preventDefault(); alan.classList.remove("ustunde"); dosyalariAl([...e.dataTransfer.files]); },
   }, secici, h("strong", {}, "Dosyaları buraya bırakın ya da seçmek için tıklayın"),
-    h("span", {}, "Eczane yazılımınızdan aldığınız Excel (.xls, .xlsx) ya da CSV dosyaları: stok listesi, satışlar, siparişler. Birden çok dosya seçebilirsiniz."));
+    h("span", {}, "Eczane yazılımınızdan aldığınız Excel (.xls, .xlsx), CSV ya da rapor önizleme (.prnx) dosyaları: stok listesi, satışlar, siparişler. Birden çok dosya seçebilirsiniz."));
 
   const dugumler = [
     h("div", { class: "panel-ust" }, h("div", {}, h("h2", { role: "heading", "aria-level": "1" }, "Veri yükle"),
