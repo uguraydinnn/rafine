@@ -9,7 +9,8 @@ import { TURLER, ALANLAR, baslikBul, eslestir, turTahmin, imza, donustur } from 
 export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   const sayfalar = []; // { dosya, sayfa, satirlar, baslik, tur, esleme, sonuc }
   const hatalar = [];
-  const tani = []; // her dosya için: { uzanti, boyut, hata, sayfalar: [{ ad, satir, baslikYok }] }
+  const tani = [];
+  let odakK = null; // sütun seçiminden sonra odak aynı kutuya döner (ekran baştan çizilir) // her dosya için: { uzanti, boyut, hata, sayfalar: [{ ad, satir, baslikYok }] }
   const liste = h("div", { class: "yuk-liste" });
   const alDugme = h("button", { class: "dugme", type: "button", disabled: true, onclick: bitir }, "Dosyaları içeri al");
   const alNeden = h("span", { class: "yuk-neden", "aria-live": "polite" }, "Önce dosya seçin.");
@@ -105,7 +106,7 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
   function ozetMetni(s) {
     if (s.tur === "yok") return h("p", { class: "yuk-ozet" }, "Bu sayfa içeri alınmayacak.");
     if (s.eksik.length) {
-      return h("p", { class: "yuk-ozet kotu" }, `Eksik: ${s.eksik.map((a) => a[1]).join(", ")}. Yukarıdaki kutulardan ilgili sütunu seçin.`);
+      return h("p", { class: "yuk-ozet kotu", id: `eksik-${sayfalar.indexOf(s)}` }, `Eksik: ${s.eksik.map((a) => a[1]).join(", ")}. Yukarıdaki kutulardan ilgili sütunu seçin.`);
     }
     const atlanan = Object.entries(s.sonuc.atlanan);
     const toplamAtlanan = atlanan.filter(([n]) => !n.includes("miadsız alındı")).reduce((t, [, n]) => t + n, 0);
@@ -129,11 +130,14 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
       h("div", { class: "yuk-bas" },
         h("strong", {}, s.dosya, s.sayfa ? ` · ${s.sayfa}` : ""),
         h("label", {}, "Bu sayfada ne var? ",
-          h("select", { onchange: (e) => { s.tur = e.target.value; s.esleme = eslemeBul(s); hesapla(s); ciz(); } },
+          h("select", { "data-k": `${sayfalar.indexOf(s)}:tur`, onchange: (e) => { odakK = e.target.dataset.k; s.tur = e.target.value; s.esleme = eslemeBul(s); hesapla(s); ciz(); } },
             Object.entries(TURLER).map(([kod, ad]) => h("option", { value: kod, selected: s.tur === kod }, ad))))),
       (ALANLAR[s.tur] || []).length ? h("div", { class: "yuk-alanlar" },
         ALANLAR[s.tur].map(([alan, ad, zorunlu]) => h("label", {}, ad + (zorunlu ? " (zorunlu)" : ""),
-          h("select", { "aria-invalid": zorunlu && (s.esleme[alan] === undefined || s.esleme[alan] === null) ? "true" : null, onchange: (e) => {
+          h("select", { "data-k": `${sayfalar.indexOf(s)}:${alan}`,
+            "aria-invalid": s.eksik.some((x) => x[0] === alan) ? "true" : null,
+            "aria-describedby": s.eksik.some((x) => x[0] === alan) ? `eksik-${sayfalar.indexOf(s)}` : null, onchange: (e) => {
+            odakK = e.target.dataset.k;
             if (e.target.value === "") delete s.esleme[alan]; else s.esleme[alan] = Number(e.target.value);
             hesapla(s); ciz();
           } }, secenekler(s.esleme[alan]))))) : null,
@@ -147,8 +151,15 @@ export function yuklemeAc({ h, hatirlanan, tamam, vazgec }) {
     taniKutu.hidden = !tani.length; taniAlan.value = tani.length ? taniMetni() : ""; taniDurum.textContent = "";
     if (hatalar.length) taniKutu.open = true; // okunamayan dosya varsa metin açık gelsin
     const hazir = sayfalar.filter((s) => s.sonuc && s.sonuc.kayitlar.length);
-    alDugme.disabled = !hazir.length || sayfalar.some((s) => s.tur !== "yok" && s.eksik.length);
-    alNeden.textContent = !sayfalar.length ? "Önce dosya seçin." : alDugme.disabled ? "Önce eksik sütunları eşleştirin." : "";
+    const eksikVar = sayfalar.some((s) => s.tur !== "yok" && s.eksik.length);
+    alDugme.disabled = !hazir.length || eksikVar;
+    alNeden.textContent = !sayfalar.length ? "Önce dosya seçin."
+      : eksikVar ? "Eksik sütunları eşleştirin ya da o sayfayı “Bu sayfayı kullanma” yapın."
+      : !hazir.length ? "Seçilen sayfalarda alınacak satır yok." : "";
+    if (odakK) {
+      const k = odakK; odakK = null;
+      setTimeout(() => { const y = liste.querySelector(`select[data-k="${k}"]`); (y?.closest(".secim")?.querySelector(".secim-dugme") || y)?.focus(); }, 0);
+    }
   }
 
   function bitir() {

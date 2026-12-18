@@ -429,7 +429,7 @@ export function durduListesi(model, haric = new Set(), filtre = {}, iadeEdilmez 
     satirlar.push({
       urun: u, adet: u.adet, deger: u.deger, aylik: aylikMaliyet(model, u.deger), gun: u.hareketsizGun, oneri, oneriNeden,
       miad: u.partiler[0]?.miad || null, miadAy: u.miadAy, sonrasi: !!u.partiler[0]?.sonrasi,
-      gerekce: `Durmadan önce ${satisMetni(u.oncekiHiz).replace("satılıyor", "satılıyordu").replace(/^G/, "g")}; ` +
+      gerekce: `Satışı kesilmeden önce ${satisMetni(u.oncekiHiz).replace("satılıyor", "satılıyordu").replace(/^G/, "g")}; ` +
         `${u.hareketsizGun} gündür hiç satılmadı` +
         (u.miadAy !== null ? `. Miada ${u.partiler[0]?.sonrasi ? "en az " : ""}${ayMetni(u.miadAy)} var` : "") +
         `. ${oneriNeden}`,
@@ -553,7 +553,7 @@ export function karliMuadilListesi(model) {
     if (aylikAdet < 1) continue;
     satirlar.push({
       urun: u, hedef, fark, adet: Math.round(aylikAdet), deger: aylikAdet * fark,
-      gerekce: `Aynı eşdeğer grubu. Adet başına kâr ${tl(u.kar)} yerine ${tl(hedef.kar)}; ` +
+      gerekce: `Aynı etken madde ve doz (SGK eşdeğeri). Adet başına kâr ${tl(u.kar)} yerine ${tl(hedef.kar)}; ` +
         `bu ürün ayda yaklaşık ${Math.round(u.hiz * 30.4375)} adet satılıyor; verilecek üründen rafta ${hedef.adet} adet var`,
     });
   }
@@ -656,7 +656,7 @@ export function siparisVeAlma(model) {
     if (u.muadilStok > 0 && grupGun >= a.muadilYeterGun) {
       const enCok = [...u.muadiller].sort((x, y) => y.adet - x.adet)[0];
       satir.gerekce = `Stokta ${u.adet} adet; muadili rafta ${u.muadilStok} adet (en çok: ${kisalt(enCok.ad)}), ` +
-        `grup talebini ${Math.round(grupGun)} gün karşılar`;
+        `muadilleriyle birlikte ${Math.round(grupGun)} günlük satışa yeter`;
       alma.push(satir);
     } else {
       satir.gerekce = `${satisMetni(u.hiz)}, ${gunMetni(kalan, eldeki)}` +
@@ -712,7 +712,7 @@ export function urunAra(model, katalog, metin, sinir = 25) {
   };
   const yakin = (u) => {
     const sozcukler = sade(u.ad).split(/[^a-z0-9]+/).filter(Boolean);
-    return parcalar.every((p) => p.length < 4 ? sade(u.ad).includes(p) : sozcukler.some((s) => s.startsWith(p) || birFark(s.slice(0, p.length), p) || birFark(s.slice(0, p.length + 1), p)));
+    return parcalar.every((p) => p.length < 4 ? sade(u.ad).includes(p) : sozcukler.some((s) => s.startsWith(p) || [p.length - 1, p.length, p.length + 1].some((n) => birFark(s.slice(0, n), p))));
   };
   // Adı aranan sözcükle başlayan ürün öne gelir; sonra stok adedi.
   const bas = (u) => (sade(u.ad).startsWith(parcalar[0]) ? 0 : 1);
